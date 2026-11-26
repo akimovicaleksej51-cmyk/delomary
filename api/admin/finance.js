@@ -36,6 +36,14 @@
 //       this much cash" — everything up to and including sinceDateISO is
 //       no longer scanned, which also keeps computeCashRegister fast.
 //
+//   { action:'setShiftStart', amount, by, override? }
+//       26.11.2026: сумма в кассе на НАЧАЛО СМЕНЫ (сегодня), которую сотрудник
+//       обязан вписать перед первой сверкой (окно в staff.html). Принимается
+//       один раз за день — вторая запись получает 409 и уже сохранённое
+//       значение; override:true (кнопка «Изменить» в админке) перезаписывает.
+//       Ответ — состояние кассы, как у остальных действий; сумма лежит в
+//       shift.startEntered ({ amount, at, by, computed }).
+//
 // Every POST action returns the freshly recomputed state (same shape as
 // GET) so the admin panel never needs a second round-trip to refresh.
 
@@ -54,6 +62,7 @@ import {
   getSettledMarkers,
   saveSettledMarkers,
   computeNonCashDay,
+  setShiftStart,
 } from '../_finance.js';
 import { formatDateRu } from '../_telegram.js';
 import { kv } from '../_kv.js';
@@ -226,6 +235,28 @@ export default async function handler(req, res) {
         return res.status(503).json({ error: 'Не удалось сохранить. Попробуйте ещё раз.' });
       }
       return res.status(200).json({ ok: true });
+    }
+
+    if (body.action === 'setShiftStart') {
+      const raw = body.amount;
+      const amount = toAmount(raw);
+      if (raw == null || String(raw).trim() === '' || !/\d/.test(String(raw)) || amount < 0) {
+        return res.status(400).json({ error: 'Впишите, сколько денег в кассе на начало смены.' });
+      }
+      const today = todayISO();
+      const before = await computeCashRegister(today);
+      const out = await setShiftStart(today, {
+        amount,
+        by: typeof body.by === 'string' ? body.by : '',
+        computed: before.shift && before.shift.start,
+      }, { override: body.override === true });
+      if (!out.ok && out.exists) {
+        // Уже вписана (например, другой сотрудницей) — отдаём то, что есть.
+        return res.status(409).json({ error: 'Сумма на начало смены уже вписана.', alreadySet: true, ...before });
+      }
+      if (!out.ok) return res.status(503).json({ error: out.error });
+      const state = await computeCashRegister(today);
+      return res.status(200).json({ ok: true, ...state });
     }
 
     if (body.action === 'addCashCount') {

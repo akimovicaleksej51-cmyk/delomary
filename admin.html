@@ -6185,8 +6185,41 @@
     const sh = state.shift || null;
     const startEl = document.getElementById('shiftStartValue');
     if (!sh){ startEl.textContent = '—'; return; }
-    startEl.textContent = `${Math.round(sh.start)} Br`;
-    document.getElementById('shiftStartSub').textContent = 'остаток с прошлой смены';
+    // 26.11.2026: главное число — сумма, которую сотрудник вписал в обязательном
+    // окне перед первой сверкой (staff.html); под ним — кто и когда, расхождение
+    // с расчётом системы и кнопка исправления (только здесь, в админке).
+    const se = sh.startEntered;
+    const startSubEl = document.getElementById('shiftStartSub');
+    const editBtn = ' · <button type="button" id="shiftStartEdit" style="background:none;border:none;padding:0;color:var(--ochre-bright);text-decoration:underline;cursor:pointer;font:inherit;">' + (se ? 'изменить' : 'вписать') + '</button>';
+    if (se){
+      startEl.textContent = `${Math.round(se.amount)} Br`;
+      let sub = `вписал(а) ${escapeHtml(se.by || '—')}${se.at ? ' в ' + escapeHtml(minskTime(se.at)) : ''}`;
+      if (se.computed != null){
+        const diff = Math.round((se.amount - se.computed) * 100) / 100;
+        sub += diff === 0 ? ' · совпадает с системой ✓' : ` · по системе было ${escapeHtml(brAmount(se.computed))} (${diff > 0 ? '+' : '−'}${escapeHtml(brAmount(Math.abs(diff)))})`;
+      }
+      startSubEl.innerHTML = sub + editBtn;
+    } else {
+      startEl.textContent = `${Math.round(sh.start)} Br`;
+      startSubEl.innerHTML = 'по системе · сумму ещё не вписали' + editBtn;
+    }
+    document.getElementById('shiftStartEdit').addEventListener('click', async () => {
+      const cur = se ? String(Math.round(se.amount * 100) / 100) : '';
+      const raw = window.prompt('Сколько денег в кассе на начало смены, Br?', cur);
+      if (raw === null) return;
+      const amount = raw.replace(/\s/g, '');
+      if (!/\d/.test(amount)){ financeMsg.textContent = 'Впишите сумму числом.'; financeMsg.className = 'modal-msg err'; return; }
+      try{
+        const res = await fetch('/api/admin/finance', { method:'POST', headers: authHeaders(),
+          body: JSON.stringify({ action:'setShiftStart', amount, by:'админ', override:true }) });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok){ financeMsg.textContent = out.error || 'Не удалось сохранить.'; financeMsg.className = 'modal-msg err'; return; }
+        financeMsg.textContent = 'Сумма на начало смены сохранена.'; financeMsg.className = 'modal-msg ok';
+        renderFinanceState(out);
+      } catch(err){
+        financeMsg.textContent = 'Ошибка сети. Попробуйте ещё раз.'; financeMsg.className = 'modal-msg err';
+      }
+    });
     document.getElementById('shiftMoveSub').textContent =
       `за смену: +${Math.round(sh.cashIn)} нал. от броней, −${Math.round(sh.cashOut)} расходы/ЗП`;
     const counts = sh.counts || [];

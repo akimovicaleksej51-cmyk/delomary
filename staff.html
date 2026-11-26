@@ -942,6 +942,28 @@
      админке (admin.html). Здесь их нет по просьбе владельца: эта панель
      упрощённая, только для повседневной работы на месте. -->
 
+<!-- 26.11.2026: обязательное окно «Сумма в кассе на начало смены». Открывается
+     перед первой сверкой смены; закрыть нельзя (нет крестика, клик мимо и Esc
+     ничего не делают) — только вписать сумму. Сервер тоже не примет сверку без
+     неё (api/admin/bookings.js). Сумма видна в «Кассе» (у персонала и в админке). -->
+<div class="modal-overlay" id="shiftStartOverlay" style="z-index:80;">
+  <div class="modal-box" style="max-width:420px;">
+    <h2 style="font-size:18px;">Начало смены</h2>
+    <p style="color:var(--muted); font-size:13.5px; margin:0 0 16px; line-height:1.5;">
+      Прежде чем провести первую сверку, пересчитайте наличные в кассе и впишите,
+      сколько там сейчас. Без этого сверку провести нельзя.
+    </p>
+    <div class="detail-field"><label>Сколько в кассе на начало смены, Br</label>
+      <input id="shiftStartAmount" type="text" inputmode="decimal" placeholder="0" autocomplete="off"></div>
+    <div class="detail-field"><label>Ваше имя</label>
+      <input id="shiftStartBy" type="text" maxlength="60" placeholder="Кто пересчитал кассу" autocomplete="off"></div>
+    <div class="modal-actions">
+      <button class="btn" id="shiftStartSave">Сохранить и продолжить</button>
+    </div>
+    <div class="modal-msg" id="shiftStartMsg"></div>
+  </div>
+</div>
+
 <!-- Cash register ("Касса") — running cash balance, replaces the manual
      running-total column from the owner's old spreadsheet -->
 <div class="modal-overlay" id="financeOverlay">
@@ -2014,7 +2036,10 @@
     sverkaFillWorked(selB, data, b.workedActress || sverkaShiftName(data, 'actress', b.time), '— не указана —');
   }
 
-  document.getElementById('openSverkaBtn').addEventListener('click', () => {
+  document.getElementById('openSverkaBtn').addEventListener('click', async () => {
+    if (!activeBooking) return;
+    // 26.11.2026: перед первой сверкой смены — обязательное окно с суммой в кассе
+    if (!(await ensureShiftStart())) return;
     if (!activeBooking) return;
     const mc = activeBooking.manualCloseout;
     setSverkaPlayed(!mc || mc.played !== false);
@@ -2055,6 +2080,7 @@
       workedActor: document.getElementById('sverkaWorkedActor').value,
       workedActress: document.getElementById('sverkaWorkedActress').value,
       confirmedBy,
+      fromStaff: true,
     };
     const btn = document.getElementById('saveSverkaBtn');
     btn.disabled = true;
@@ -2064,6 +2090,7 @@
       if (!res.ok){
         sverkaMsg.textContent = out.error || 'Не удалось сохранить сверку.';
         sverkaMsg.className = 'modal-msg err';
+        if (out.code === 'shift-start-required') shiftStartRequiredByServer(sverkaMsg);
         return;
       }
       if (confirmedBy.trim()) localStorage.setItem('sverkaStaffName', confirmedBy.trim());
@@ -2819,7 +2846,11 @@
           payCard: form.querySelector('.rf-card').value, payErip: form.querySelector('.rf-erip').value,
           responsible, note: form.querySelector('.rf-note').value, staff, payouts, fromStaff: true }) });
         const out = await res.json().catch(() => ({}));
-        if (!res.ok){ msg.textContent = out.error || 'Не удалось сохранить.'; msg.className = 'modal-msg rf-msg err'; saveBtn.disabled = false; return; }
+        if (!res.ok){
+          msg.textContent = out.error || 'Не удалось сохранить.'; msg.className = 'modal-msg rf-msg err'; saveBtn.disabled = false;
+          if (out.code === 'shift-start-required') shiftStartRequiredByServer(msg);
+          return;
+        }
         roomBookingsData = out.roomBookings || roomBookingsData;
         roomOpenForm = '';
         const paidNote = (out.payouts || []).map(p => `${p.actor} — ${roomNum(p.amount)} Br`).join(', ');
@@ -2855,7 +2886,12 @@
   }
   roomBookingsList.addEventListener('click', (e) => {
     const sv = e.target.closest('.room-sverka-btn');
-    if (sv){ roomOpenForm = roomOpenForm === sv.dataset.id ? '' : sv.dataset.id; renderRoomBookings(); return; }
+    if (sv){
+      if (roomOpenForm === sv.dataset.id){ roomOpenForm = ''; renderRoomBookings(); return; } // закрыть форму — без проверки
+      // 26.11.2026: открыть форму сверки комнаты можно только после суммы на начало смены
+      ensureShiftStart().then(ok => { if (ok){ roomOpenForm = sv.dataset.id; renderRoomBookings(); } });
+      return;
+    }
     const rs = e.target.closest('.room-reset');
     if (rs){ armOrRun(rs, 'Точно сбросить? Ещё раз', () => roomPost({ action:'cancelRoomCloseout', dateISO: rs.dataset.date, bookingId: rs.dataset.id }, 'Сверка сброшена — можно провести заново.', rs)); return; }
     const cn = e.target.closest('.room-cancel');
@@ -2894,6 +2930,84 @@
     document.querySelectorAll('[data-room-tab]').forEach(x => x.classList.toggle('active', x === t));
     renderRoomBookings();
   }));
+
+  // ---------- 26.11.2026: сумма в кассе на начало смены (обязательное окно) ----------
+  // ensureShiftStart() вызывается перед тем, как открыть форму любой сверки
+  // (квест и комната). Если за сегодняшнюю смену сумма уже вписана — сразу
+  // true. Если нет — показывает окно, которое нельзя закрыть, и возвращает
+  // true только после того, как сумма сохранена на сервере.
+  const shiftStartOverlay = document.getElementById('shiftStartOverlay');
+  const shiftStartAmountEl = document.getElementById('shiftStartAmount');
+  const shiftStartByEl = document.getElementById('shiftStartBy');
+  const shiftStartMsgEl = document.getElementById('shiftStartMsg');
+  const shiftStartSaveBtn = document.getElementById('shiftStartSave');
+  let shiftStartDay = '';        // день (по часам устройства), за который сумма уже есть
+  let shiftStartInFlight = null; // чтобы два клика подряд не открывали окно дважды
+  let shiftStartResolve = null;
+  function shiftStartMarkDone(){ shiftStartDay = todayISO(); }
+  function ensureShiftStart(){
+    if (shiftStartDay === todayISO()) return Promise.resolve(true);
+    if (!shiftStartInFlight){
+      shiftStartInFlight = runShiftStartCheck().then(ok => { shiftStartInFlight = null; return ok; });
+    }
+    return shiftStartInFlight;
+  }
+  async function runShiftStartCheck(){
+    try{
+      const res = await fetch('/api/admin/finance', { headers: authHeaders(), cache:'no-store' });
+      const out = await res.json().catch(() => ({}));
+      if (res.ok && out.shift && out.shift.startEntered){ shiftStartMarkDone(); return true; }
+    } catch(err){ /* не смогли проверить — окно покажем всё равно; сервер не даст ввести повторно */ }
+    return new Promise(resolve => {
+      shiftStartResolve = resolve;
+      shiftStartAmountEl.value = '';
+      shiftStartByEl.value = localStorage.getItem('sverkaStaffName') || '';
+      shiftStartMsgEl.textContent = ''; shiftStartMsgEl.className = 'modal-msg';
+      shiftStartOverlay.classList.add('show');
+      setTimeout(() => shiftStartAmountEl.focus(), 50);
+    });
+  }
+  async function saveShiftStart(){
+    const amount = shiftStartAmountEl.value.replace(/\s/g, '');
+    const by = shiftStartByEl.value.trim();
+    if (!/\d/.test(amount) || toNum(amount) < 0){
+      shiftStartMsgEl.textContent = 'Впишите, сколько денег в кассе (0 — если касса пустая).'; shiftStartMsgEl.className = 'modal-msg err';
+      shiftStartAmountEl.focus(); return;
+    }
+    if (!by){
+      shiftStartMsgEl.textContent = 'Впишите своё имя.'; shiftStartMsgEl.className = 'modal-msg err';
+      shiftStartByEl.focus(); return;
+    }
+    shiftStartSaveBtn.disabled = true;
+    try{
+      const res = await fetch('/api/admin/finance', { method:'POST', headers: authHeaders(),
+        body: JSON.stringify({ action:'setShiftStart', amount, by }) });
+      const out = await res.json().catch(() => ({}));
+      // 409 alreadySet — её уже вписала другая сотрудница: просто идём дальше
+      if (!res.ok && !out.alreadySet){
+        shiftStartMsgEl.textContent = out.error || 'Не удалось сохранить.'; shiftStartMsgEl.className = 'modal-msg err';
+        return;
+      }
+      try { localStorage.setItem('sverkaStaffName', by); } catch(e) {}
+      shiftStartMarkDone();
+      shiftStartOverlay.classList.remove('show');
+      if (financeOverlay.classList.contains('show')) loadFinance();
+      if (shiftStartResolve){ const r = shiftStartResolve; shiftStartResolve = null; r(true); }
+    } catch(err){
+      shiftStartMsgEl.textContent = 'Ошибка сети. Попробуйте ещё раз.'; shiftStartMsgEl.className = 'modal-msg err';
+    } finally {
+      shiftStartSaveBtn.disabled = false;
+    }
+  }
+  shiftStartSaveBtn.addEventListener('click', saveShiftStart);
+  [shiftStartAmountEl, shiftStartByEl].forEach(el => el.addEventListener('keydown', e => { if (e.key === 'Enter') saveShiftStart(); }));
+  // Сервер отказал в сверке (окно обошли, или смена сменилась): показываем окно и просим повторить.
+  function shiftStartRequiredByServer(msgEl){
+    shiftStartDay = '';
+    ensureShiftStart().then(ok => {
+      if (ok && msgEl){ msgEl.textContent = 'Сумма на начало смены сохранена — нажмите «Сохранить» ещё раз.'; msgEl.className = msgEl.className.replace(/\berr\b/, 'ok'); }
+    });
+  }
 
   // ---------- cash register ("Касса") ----------
   const financeOverlay = document.getElementById('financeOverlay');
@@ -3037,8 +3151,22 @@
     const sh = state.shift || null;
     const startEl = document.getElementById('shiftStartValue');
     if (!sh){ startEl.textContent = '—'; return; }
-    startEl.textContent = `${Math.round(sh.start)} Br`;
-    document.getElementById('shiftStartSub').textContent = 'остаток с прошлой смены';
+    // 26.11.2026: главное число — то, что сотрудник вписал в окне перед первой
+    // сверкой; под ним — кто и когда, и расхождение с расчётом системы.
+    const se = sh.startEntered;
+    const startSubEl = document.getElementById('shiftStartSub');
+    if (se){
+      startEl.textContent = `${Math.round(se.amount)} Br`;
+      let sub = `вписал(а) ${escapeHtml(se.by || '—')}${se.at ? ' в ' + escapeHtml(minskTime(se.at)) : ''}`;
+      if (se.computed != null){
+        const diff = Math.round((se.amount - se.computed) * 100) / 100;
+        sub += diff === 0 ? ' · совпадает с системой ✓' : ` · по системе было ${escapeHtml(brAmount(se.computed))} (${diff > 0 ? '+' : '−'}${escapeHtml(brAmount(Math.abs(diff)))})`;
+      }
+      startSubEl.innerHTML = sub;
+    } else {
+      startEl.textContent = `${Math.round(sh.start)} Br`;
+      startSubEl.textContent = 'по системе · сумма ещё не вписана';
+    }
     document.getElementById('shiftMoveSub').textContent =
       `за смену: +${Math.round(sh.cashIn)} нал. от броней, −${Math.round(sh.cashOut)} расходы/ЗП`;
     const counts = sh.counts || [];

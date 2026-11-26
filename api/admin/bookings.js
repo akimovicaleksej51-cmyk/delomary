@@ -105,7 +105,7 @@ import { kv, kvPipeline, pairsToObject, isKvConfigured, kvCachedRead, getLastKvE
 import { getClientIp, checkRateLimit, recordFailedAttempt, clearAttempts, retryAfterMinutesLabel, safeEqual } from '../_ratelimit.js';
 import { scheduleReminder, cancelReminder, stripReminderFields } from '../_reminders.js';
 import { scheduleGameCloseout, cancelGameCloseout, stripCloseoutFields, setManualCloseout, cancelManualCloseout } from '../_closeout.js';
-import { toAmount, addRoomPayouts, roomPaidSessions, ROOM_PAY_PER_SESSION } from '../_finance.js';
+import { toAmount, addRoomPayouts, roomPaidSessions, ROOM_PAY_PER_SESSION, getShiftStart } from '../_finance.js';
 import { businessToday, businessDateTime, todayISO as businessTodayISO } from '../_time.js';
 import { escapeTgHtml, dateTimeBlock, formatDateRu, urgencyLead, tgPhoneLine } from '../_telegram.js';
 import { listRoomBookings, cancelRoomBooking, roomCancelTelegramText, validateRoomRequest, reserveRoomHours, roomBookingTelegramText, setRoomCloseout, setRoomCallStatus, ROOM_CALL_STATUSES, cancelRoomCloseout, uniqueRoomRecords, roomSourceOf, ROOM_SOURCES, rescheduleRoomBooking, roomRescheduleTelegramText } from '../_rooms.js';
@@ -270,6 +270,21 @@ async function notifyTelegramDayAction(dateISO, kindLabel, count) {
   const fields = [`Дата: <b>${escapeTgHtml(formatDateRu(dateISO))}</b>`, `Слотов: ${count}`];
   await sendTelegram(`${escapeTgHtml(kindLabel)}\n\n${fields.join('\n')}`, 'admin day action');
 }
+
+// 26.11.2026: сверка из панели персонала (staff.html шлёт fromStaff:true) не
+// принимается, пока за сегодняшнюю смену не вписана сумма в кассе на начало
+// смены. Окно с вводом суммы — в staff.html, оно не закрывается без ввода; это
+// проверка на сервере на случай, если сверку отправили в обход окна (старая
+// открытая вкладка и т.п.). Полная админка (fromStaff не true) не ограничивается.
+async function shiftStartMissing(body) {
+  if (!body || body.fromStaff !== true) return false;
+  if (!isKvConfigured()) return false; // база не подключена вообще — как везде, не блокируем
+  return !(await getShiftStart(businessTodayISO()));
+}
+const SHIFT_START_REQUIRED = {
+  error: 'Сначала впишите, сколько денег в кассе на начало смены.',
+  code: 'shift-start-required',
+};
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -500,6 +515,7 @@ export default async function handler(req, res) {
       const dateISO = isValidDateISO(body.dateISO) ? body.dateISO : '';
       const bookingId = typeof body.bookingId === 'string' ? body.bookingId : '';
       if (!dateISO || !bookingId) return res.status(400).json({ error: 'Некорректный запрос.' });
+      if (await shiftStartMissing(body)) return res.status(409).json(SHIFT_START_REQUIRED);
       const num = (v) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '');
       const updated = await setRoomCloseout(dateISO, bookingId, {
         played: body.played !== false,
@@ -747,6 +763,7 @@ export default async function handler(req, res) {
       if (!cleanDateISO || !cleanTime) {
         return res.status(400).json({ error: 'Укажите дату и время брони.' });
       }
+      if (await shiftStartMissing(body)) return res.status(409).json(SHIFT_START_REQUIRED);
       const played = body.played !== false;
       const price = typeof body.price === 'string' || typeof body.price === 'number' ? String(body.price).trim() : '';
       const players = typeof body.players === 'string' || typeof body.players === 'number' ? String(body.players).trim() : '';

@@ -230,6 +230,9 @@ export async function computeCashRegister(toISO) {
     ? await Promise.all([sumCashInForDates([toISO]), sumCashOutForDates([toISO]), getCashCounts(toISO)])
     : [0, 0, await getCashCounts(toISO)];
   const shiftStart = balance - shiftIn + shiftOut;
+  // 26.11.2026: сумма, которую сотрудник сам вписал на начало смены (окно перед
+  // первой сверкой в staff.html). null — ещё не вписана.
+  const shiftStartEntered = await getShiftStart(toISO);
 
   // Recent cashouts for the admin list — a separate, shorter window so the
   // panel doesn't have to render months of history every time it opens.
@@ -271,8 +274,64 @@ export async function computeCashRegister(toISO) {
       cashOut: shiftOut,
       end: balance,
       counts: shiftCounts,
+      // { amount, at, by, computed } или null
+      startEntered: shiftStartEntered,
     },
   };
+}
+
+// ── 26.11.2026: сумма в кассе на НАЧАЛО СМЕНЫ — вводится вручную ─────────────
+// Перед первой сверкой за смену сотрудник в staff.html должен пересчитать
+// наличные и вписать, сколько их в кассе. Окно нельзя пропустить, а сервер не
+// принимает сверку без этой суммы (см. api/admin/bookings.js). Смена = рабочий
+// день, как и везде в Кассе.
+//   shiftstart:<ISO date>  STRING, JSON { amount, at, by, computed }
+//                          amount   — что вписал сотрудник
+//                          at       — когда (ISO)
+//                          by       — кто вписал (имя из окна)
+//                          computed — сколько на начало смены насчитала
+//                                     система в этот момент (для сравнения)
+// Сумма НЕ меняет расчёт остатка кассы — только показывается рядом с ним.
+const SHIFTSTART_TTL_SECONDS = 60 * 60 * 24 * 400;
+
+export async function getShiftStart(dateISO) {
+  const raw = await kv('get', `shiftstart:${dateISO}`);
+  if (!raw) return null;
+  try {
+    const obj = JSON.parse(raw);
+    if (!obj || !Number.isFinite(Number(obj.amount))) return null;
+    return {
+      amount: Number(obj.amount),
+      at: typeof obj.at === 'string' ? obj.at : '',
+      by: typeof obj.by === 'string' ? obj.by : '',
+      computed: Number.isFinite(Number(obj.computed)) ? Number(obj.computed) : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+// Записывает сумму на начало смены. По умолчанию — только если за этот день
+// её ещё нет (две сотрудницы не затрут друг друга: первая запись побеждает).
+// override:true — перезаписать (кнопка «Изменить» в админке).
+// Возвращает { ok:true, entry } | { ok:false, exists:true, entry } | { ok:false, error }.
+export async function setShiftStart(dateISO, { amount, by, computed }, { override = false } = {}) {
+  const entry = {
+    amount: toAmount(amount),
+    at: new Date().toISOString(),
+    by: String(by || '').trim().slice(0, 60),
+    computed: Number.isFinite(Number(computed)) ? Math.round(Number(computed) * 100) / 100 : null,
+  };
+  const key = `shiftstart:${dateISO}`;
+  const json = JSON.stringify(entry);
+  const res = override
+    ? await kv('set', key, json, 'EX', SHIFTSTART_TTL_SECONDS)
+    : await kv('set', key, json, 'EX', SHIFTSTART_TTL_SECONDS, 'NX');
+  if (res === 'OK') return { ok: true, entry };
+  // null: либо ключ уже есть (NX), либо база не ответила — различаем повторным чтением
+  const existing = await getShiftStart(dateISO);
+  if (existing && !override) return { ok: false, exists: true, entry: existing };
+  return { ok: false, error: 'Не удалось сохранить. Попробуйте ещё раз.' };
 }
 
 // ============================================================================
