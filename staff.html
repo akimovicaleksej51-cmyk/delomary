@@ -943,15 +943,18 @@
      упрощённая, только для повседневной работы на месте. -->
 
 <!-- 26.11.2026: обязательное окно «Сумма в кассе на начало смены». Открывается
-     перед первой сверкой смены; закрыть нельзя (нет крестика, клик мимо и Esc
-     ничего не делают) — только вписать сумму. Сервер тоже не примет сверку без
-     неё (api/admin/bookings.js). Сумма видна в «Кассе» (у персонала и в админке). -->
+     перед первой сверкой смены. Закрыть можно крестиком, но пока сумма не
+     вписана и не нажато «Сохранить и продолжить», сверку провести нельзя —
+     форма сверки не откроется, а сервер не примет сверку без суммы
+     (api/admin/bookings.js). Сумма видна в «Кассе» (у персонала и в админке). -->
 <div class="modal-overlay" id="shiftStartOverlay" style="z-index:80;">
   <div class="modal-box" style="max-width:420px;">
+    <button class="modal-close-x" id="shiftStartClose" type="button" title="Закрыть">✕</button>
     <h2 style="font-size:18px;">Начало смены</h2>
     <p style="color:var(--muted); font-size:13.5px; margin:0 0 16px; line-height:1.5;">
       Прежде чем провести первую сверку, пересчитайте наличные в кассе и впишите,
-      сколько там сейчас. Без этого сверку провести нельзя.
+      сколько там сейчас, и нажмите «Сохранить и продолжить». Пока этого не сделано,
+      сверку провести нельзя.
     </p>
     <div class="detail-field"><label>Сколько в кассе на начало смены, Br</label>
       <input id="shiftStartAmount" type="text" inputmode="decimal" placeholder="0" autocomplete="off"></div>
@@ -2934,8 +2937,9 @@
   // ---------- 26.11.2026: сумма в кассе на начало смены (обязательное окно) ----------
   // ensureShiftStart() вызывается перед тем, как открыть форму любой сверки
   // (квест и комната). Если за сегодняшнюю смену сумма уже вписана — сразу
-  // true. Если нет — показывает окно, которое нельзя закрыть, и возвращает
-  // true только после того, как сумма сохранена на сервере.
+  // true. Если нет — показывает окно и возвращает true только после того, как
+  // сумма сохранена на сервере. Окно можно закрыть крестиком — тогда false, и
+  // сверка не открывается; при следующем нажатии «Сверка» окно появится снова.
   const shiftStartOverlay = document.getElementById('shiftStartOverlay');
   const shiftStartAmountEl = document.getElementById('shiftStartAmount');
   const shiftStartByEl = document.getElementById('shiftStartBy');
@@ -2971,7 +2975,7 @@
     const amount = shiftStartAmountEl.value.replace(/\s/g, '');
     const by = shiftStartByEl.value.trim();
     if (!/\d/.test(amount) || toNum(amount) < 0){
-      shiftStartMsgEl.textContent = 'Впишите, сколько денег в кассе (0 — если касса пустая).'; shiftStartMsgEl.className = 'modal-msg err';
+      shiftStartMsgEl.textContent = 'Нужно вписать сумму, которая сейчас в кассе (0 — если касса пустая).'; shiftStartMsgEl.className = 'modal-msg err';
       shiftStartAmountEl.focus(); return;
     }
     if (!by){
@@ -3000,6 +3004,10 @@
     }
   }
   shiftStartSaveBtn.addEventListener('click', saveShiftStart);
+  document.getElementById('shiftStartClose').addEventListener('click', () => {
+    shiftStartOverlay.classList.remove('show');
+    if (shiftStartResolve){ const r = shiftStartResolve; shiftStartResolve = null; r(false); } // сумма не вписана — сверку не открываем
+  });
   [shiftStartAmountEl, shiftStartByEl].forEach(el => el.addEventListener('keydown', e => { if (e.key === 'Enter') saveShiftStart(); }));
   // Сервер отказал в сверке (окно обошли, или смена сменилась): показываем окно и просим повторить.
   function shiftStartRequiredByServer(msgEl){
