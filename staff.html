@@ -562,6 +562,14 @@
   .shift-value{font-family:var(--display); font-weight:400; font-size:30px; color:var(--paper); line-height:1.1;}
   .shift-tile.now .shift-value{color:var(--ochre-bright);}
   .shift-sub{font-size:11.5px; color:var(--muted); margin-top:4px; line-height:1.35;}
+  /* 29.11.2026: закрытие смены (сумма на конец) */
+  .shift-end{background:var(--black-3, #1a1a1a); border:1px solid #2a2a2a; border-radius:12px; padding:12px 14px; margin:0 0 16px;}
+  .shift-end-head{display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;}
+  .shift-end-title{font-size:13px; font-weight:700;}
+  .shift-end-row{font-size:12.5px; color:var(--muted); margin-top:6px; line-height:1.45;}
+  .shift-end-row b{color:var(--paper);}
+  .shift-end-ok{color:#3ecb5e;}
+  .shift-end-bad{color:#e66767; font-weight:700;}
   .shift-arrow{display:flex; align-items:center; color:var(--ochre-bright); font-size:20px; font-weight:800;}
   .cash-count{border:1px dashed #3a3a3a; border-radius:12px; padding:14px; margin-bottom:6px;}
   .cash-count-head{display:flex; flex-direction:column; gap:2px; margin-bottom:10px;}
@@ -980,6 +988,29 @@
   </div>
 </div>
 
+<!-- 29.11.2026: окно «Закрыть смену» — сумма в кассе на конец смены. Если не
+     сходится с системой, владельцу сразу уходит сообщение в Telegram. -->
+<div class="modal-overlay" id="shiftEndOverlay" style="z-index:80;">
+  <div class="modal-box" style="max-width:420px;">
+    <button class="modal-close-x" id="shiftEndClose" type="button" title="Закрыть">✕</button>
+    <h2 style="font-size:18px;">Закрыть смену</h2>
+    <p style="color:var(--muted); font-size:13.5px; margin:0 0 16px; line-height:1.5;">
+      Пересчитайте наличные в кассе и впишите, сколько там сейчас. Система сравнит
+      с тем, сколько должно быть. Если не сойдётся — Наташе придёт сообщение.
+    </p>
+    <div class="detail-field"><label>Сколько в кассе на конец смены, Br</label>
+      <input id="shiftEndAmount" type="text" inputmode="decimal" placeholder="0" autocomplete="off"></div>
+    <div class="detail-field"><label>Ваше имя</label>
+      <input id="shiftEndBy" type="text" maxlength="60" placeholder="Кто пересчитал кассу" autocomplete="off"></div>
+    <div class="detail-field"><label>Комментарий (необязательно)</label>
+      <input id="shiftEndNote" type="text" maxlength="200" placeholder="Например: 20 Br отдали курьеру, чек в кассе" autocomplete="off"></div>
+    <div class="modal-actions">
+      <button class="btn" id="shiftEndSave">Закрыть смену</button>
+    </div>
+    <div class="modal-msg" id="shiftEndMsg"></div>
+  </div>
+</div>
+
 <!-- Cash register ("Касса") — running cash balance, replaces the manual
      running-total column from the owner's old spreadsheet -->
 <div class="modal-overlay" id="financeOverlay">
@@ -1002,6 +1033,15 @@
       </div>
     </div>
     <div class="finance-balance-sub" id="financeBalanceSub" style="text-align:center; margin:-8px 0 16px;"></div>
+
+    <!-- 29.11.2026: закрытие смены — сумма в кассе на конец смены -->
+    <div class="shift-end" id="shiftEndBox">
+      <div class="shift-end-head">
+        <span class="shift-end-title">Конец смены</span>
+        <button type="button" class="btn" id="shiftEndOpen" style="padding:8px 14px; font-size:13.5px;">🔒 Закрыть смену</button>
+      </div>
+      <div id="shiftEndStatus"></div>
+    </div>
 
     <div class="cash-count">
       <div class="cash-count-head">
@@ -3030,9 +3070,12 @@
   let shiftStartDay = '';        // день (по часам устройства), за который сумма уже есть
   let shiftStartInFlight = null; // чтобы два клика подряд не открывали окно дважды
   let shiftStartResolve = null;
-  function shiftStartMarkDone(){ shiftStartDay = todayISO(); }
+  // 29.11.2026: день смены — до 05:00 утра это ещё вчерашняя смена (как на сервере,
+  // shiftDateISO в api/_finance.js), чтобы сверка в 00:40 не просила новую сумму.
+  function shiftDayISO(){ return isoDate(new Date(Date.now() - 5 * 3600 * 1000)); }
+  function shiftStartMarkDone(){ shiftStartDay = shiftDayISO(); }
   function ensureShiftStart(){
-    if (shiftStartDay === todayISO()) return Promise.resolve(true);
+    if (shiftStartDay === shiftDayISO()) return Promise.resolve(true);
     if (!shiftStartInFlight){
       shiftStartInFlight = runShiftStartCheck().then(ok => { shiftStartInFlight = null; return ok; });
     }
@@ -3259,6 +3302,7 @@
     }
     document.getElementById('shiftMoveSub').textContent =
       `за смену: +${Math.round(sh.cashIn)} нал. от броней, −${Math.round(sh.cashOut)} расходы/ЗП`;
+    renderShiftEnd(sh);
     const counts = sh.counts || [];
     document.getElementById('cashCountList').innerHTML = counts.slice().reverse().map(c => `
       <div class="cash-count-row">
@@ -3266,6 +3310,72 @@
         ${cashDiffBadge(Number(c.amount) - Number(c.expected))}
       </div>`).join('');
   }
+  // 29.11.2026: закрытие смены — строка в Кассе (последнее закрытие главное,
+  // предыдущие — мелко ниже).
+  function shiftEndRowHtml(e){
+    const d = Math.round((Number(e.amount) - Number(e.expected)) * 100) / 100;
+    const res = d === 0 ? '<span class="shift-end-ok">сходится ✓</span>'
+      : `<span class="shift-end-bad">${d < 0 ? 'недостача' : 'излишек'} ${escapeHtml(brAmount(Math.abs(d)))}</span>`;
+    return `<b>${escapeHtml(brAmount(e.amount))}</b> · ${escapeHtml(e.by || '—')}${e.at ? ' в ' + escapeHtml(minskTime(e.at)) : ''} · по системе ${escapeHtml(brAmount(e.expected))} — ${res}${e.note ? ' · ' + escapeHtml(e.note) : ''}`;
+  }
+  function renderShiftEnd(sh){
+    const box = document.getElementById('shiftEndBox');
+    if (!box) return;
+    const ends = (sh && Array.isArray(sh.ends)) ? sh.ends : [];
+    const last = ends[ends.length - 1];
+    const status = document.getElementById('shiftEndStatus');
+    status.innerHTML = last
+      ? `<div class="shift-end-row">Закрыта: ${shiftEndRowHtml(last)}</div>` +
+        (ends.length > 1 ? ends.slice(0, -1).reverse().map(e => `<div class="shift-end-row" style="opacity:.7;">раньше: ${shiftEndRowHtml(e)}</div>`).join('') : '')
+      : '<div class="shift-end-row">Смена ещё не закрыта. В конце смены пересчитайте кассу и закройте смену.</div>';
+    const btn = document.getElementById('shiftEndOpen');
+    if (btn) btn.textContent = last ? 'Пересчитать заново' : '🔒 Закрыть смену';
+  }
+
+  // окно «Закрыть смену»
+  const shiftEndOverlay = document.getElementById('shiftEndOverlay');
+  const shiftEndMsg = document.getElementById('shiftEndMsg');
+  document.getElementById('shiftEndOpen').addEventListener('click', () => {
+    document.getElementById('shiftEndAmount').value = '';
+    document.getElementById('shiftEndNote').value = '';
+    let by = ''; try { by = localStorage.getItem('sverkaStaffName') || ''; } catch(e) {}
+    document.getElementById('shiftEndBy').value = by;
+    shiftEndMsg.textContent = ''; shiftEndMsg.className = 'modal-msg';
+    shiftEndOverlay.classList.add('show');
+    setTimeout(() => document.getElementById('shiftEndAmount').focus(), 50);
+  });
+  document.getElementById('shiftEndClose').addEventListener('click', () => shiftEndOverlay.classList.remove('show'));
+  async function saveShiftEnd(){
+    const amount = document.getElementById('shiftEndAmount').value.replace(/\s/g, '');
+    const by = document.getElementById('shiftEndBy').value.trim();
+    const note = document.getElementById('shiftEndNote').value.trim();
+    if (!/\d/.test(amount)){ shiftEndMsg.textContent = 'Нужно вписать сумму, которая сейчас в кассе (0 — если касса пустая).'; shiftEndMsg.className = 'modal-msg err'; document.getElementById('shiftEndAmount').focus(); return; }
+    if (!by){ shiftEndMsg.textContent = 'Впишите своё имя.'; shiftEndMsg.className = 'modal-msg err'; document.getElementById('shiftEndBy').focus(); return; }
+    const btn = document.getElementById('shiftEndSave'); btn.disabled = true;
+    try{
+      const res = await fetch('/api/admin/finance', { method:'POST', headers: authHeaders(),
+        body: JSON.stringify({ action:'closeShift', amount, by, note }) });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok){ shiftEndMsg.textContent = out.error || 'Не удалось сохранить.'; shiftEndMsg.className = 'modal-msg err'; return; }
+      try { localStorage.setItem('sverkaStaffName', by); } catch(e) {}
+      shiftEndOverlay.classList.remove('show');
+      const d = Number(out.diff) || 0;
+      let text;
+      if (d === 0) text = 'Смена закрыта, касса сходится ✓';
+      else {
+        text = `Смена закрыта. ${d < 0 ? 'Недостача' : 'Излишек'} ${brAmount(Math.abs(d))}.`;
+        const n = out.notified;
+        text += n && n.ok ? ' Наташе отправлено сообщение.' : ' Сообщение Наташе не ушло — сообщите ей сами.';
+      }
+      financeMsg.textContent = text; financeMsg.className = 'modal-msg ' + (d === 0 ? 'ok' : 'err');
+      renderFinanceState(out);
+    } catch(err){
+      shiftEndMsg.textContent = 'Ошибка сети. Попробуйте ещё раз.'; shiftEndMsg.className = 'modal-msg err';
+    } finally { btn.disabled = false; }
+  }
+  document.getElementById('shiftEndSave').addEventListener('click', saveShiftEnd);
+  ['shiftEndAmount','shiftEndBy','shiftEndNote'].forEach(id => document.getElementById(id).addEventListener('keydown', e => { if (e.key === 'Enter') saveShiftEnd(); }));
+
   document.getElementById('cashCountSave').addEventListener('click', async () => {
     const amountEl = document.getElementById('cashCountAmount');
     const noteEl = document.getElementById('cashCountNote');

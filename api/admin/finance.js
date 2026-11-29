@@ -63,12 +63,15 @@ import {
   saveSettledMarkers,
   computeNonCashDay,
   setShiftStart,
+  shiftDateISO,
+  addShiftEnd,
+  getShiftStart,
 } from '../_finance.js';
-import { formatDateRu } from '../_telegram.js';
+import { escapeTgHtml, formatDateRu } from '../_telegram.js';
 import { kv } from '../_kv.js';
 import { getClientIp, checkRateLimit, recordFailedAttempt, clearAttempts, retryAfterMinutesLabel, safeEqual } from '../_ratelimit.js';
 import { todayISO } from '../_time.js';
-import { sendDailySummary, summaryDateNow, SUMMARY_RECIPIENTS } from '../_summary.js';
+import { sendDailySummary, summaryDateNow, SUMMARY_RECIPIENTS, notifyOwner } from '../_summary.js';
 
 function checkAuth(req) {
   const adminPassword = process.env.ADMIN_PASSWORD;
@@ -243,8 +246,9 @@ export default async function handler(req, res) {
       if (raw == null || String(raw).trim() === '' || !/\d/.test(String(raw)) || amount < 0) {
         return res.status(400).json({ error: 'Впишите, сколько денег в кассе на начало смены.' });
       }
-      const today = todayISO();
-      const before = await computeCashRegister(today);
+      // 29.11.2026: день смены (до 05:00 — ещё вчерашняя смена), а не календарный
+      const today = shiftDateISO();
+      const before = await computeCashRegister(todayISO());
       const out = await setShiftStart(today, {
         amount,
         by: typeof body.by === 'string' ? body.by : '',
@@ -255,8 +259,47 @@ export default async function handler(req, res) {
         return res.status(409).json({ error: 'Сумма на начало смены уже вписана.', alreadySet: true, ...before });
       }
       if (!out.ok) return res.status(503).json({ error: out.error });
-      const state = await computeCashRegister(today);
+      const state = await computeCashRegister(todayISO());
       return res.status(200).json({ ok: true, ...state });
+    }
+
+    // 29.11.2026: ЗАКРЫТИЕ СМЕНЫ — сотрудник пересчитывает кассу в конце смены
+    // и вписывает сумму. Система сравнивает с тем, сколько должно быть; если не
+    // сходится — сразу пишет владельцу в Telegram (SUMMARY_RECIPIENTS).
+    //   { action:'closeShift', amount, by, note? }
+    if (body.action === 'closeShift') {
+      const raw = body.amount;
+      const amount = toAmount(raw);
+      if (raw == null || String(raw).trim() === '' || !/\d/.test(String(raw)) || amount < 0) {
+        return res.status(400).json({ error: 'Впишите, сколько денег в кассе на конец смены.' });
+      }
+      const by = typeof body.by === 'string' ? body.by.trim().slice(0, 60) : '';
+      if (!by) return res.status(400).json({ error: 'Впишите своё имя.' });
+      const note = typeof body.note === 'string' ? body.note : '';
+      const day = shiftDateISO();
+      const before = await computeCashRegister(todayISO());
+      const entry = await addShiftEnd(day, { amount, expected: before.balance, by, note });
+      if (!entry) return res.status(503).json({ error: 'Не удалось сохранить. Попробуйте ещё раз.' });
+      const diff = Math.round((entry.amount - entry.expected) * 100) / 100;
+      let notified = null;
+      if (diff !== 0) {
+        const start = await getShiftStart(day);
+        const money = (n) => `${String(Math.round(n * 100) / 100).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} Br`;
+        const time = new Date(Date.parse(entry.at) + 3 * 3600 * 1000).toISOString().slice(11, 16);
+        const lines = [
+          `<b>${diff < 0 ? 'НЕДОСТАЧА' : 'ИЗЛИШЕК'} В КАССЕ: ${money(Math.abs(diff))}</b>`,
+          `Закрытие смены · ${escapeTgHtml(formatDateRu(day))}`,
+          '',
+          `Закрыл(а): ${escapeTgHtml(by)} в ${time}`,
+          `В кассе фактически: <b>${money(entry.amount)}</b>`,
+          `По системе должно быть: ${money(entry.expected)}`,
+          start ? `На начало смены вписано: ${money(start.amount)}${start.by ? ` (${escapeTgHtml(start.by)})` : ''}` : 'Сумма на начало смены не вписана',
+          entry.note ? `Комментарий: ${escapeTgHtml(entry.note)}` : null,
+        ].filter((x) => x !== null);
+        notified = await notifyOwner(lines.join('\n'));
+      }
+      const state = await computeCashRegister(todayISO());
+      return res.status(200).json({ ok: true, closed: entry, diff, notified, ...state });
     }
 
     if (body.action === 'addCashCount') {

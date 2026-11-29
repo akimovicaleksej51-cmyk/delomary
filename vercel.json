@@ -12,7 +12,7 @@
     },
     {
       "path": "/api/internal-jobs?job=summary",
-      "schedule": "0 21 * * *"
+      "schedule": "0 23 * * *"
     }
   ],
   "headers": [

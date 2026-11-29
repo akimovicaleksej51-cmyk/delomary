@@ -105,7 +105,7 @@ import { kv, kvPipeline, pairsToObject, isKvConfigured, kvCachedRead, getLastKvE
 import { getClientIp, checkRateLimit, recordFailedAttempt, clearAttempts, retryAfterMinutesLabel, safeEqual } from '../_ratelimit.js';
 import { scheduleReminder, cancelReminder, stripReminderFields } from '../_reminders.js';
 import { scheduleGameCloseout, cancelGameCloseout, stripCloseoutFields, setManualCloseout, cancelManualCloseout } from '../_closeout.js';
-import { toAmount, addRoomPayouts, roomPaidSessions, ROOM_PAY_PER_SESSION, getShiftStart } from '../_finance.js';
+import { toAmount, addRoomPayouts, roomPaidSessions, ROOM_PAY_PER_SESSION, getShiftStart, shiftDateISO } from '../_finance.js';
 import { businessToday, businessDateTime, todayISO as businessTodayISO } from '../_time.js';
 import { escapeTgHtml, dateTimeBlock, formatDateRu, urgencyLead, tgPhoneLine } from '../_telegram.js';
 import { listRoomBookings, cancelRoomBooking, roomCancelTelegramText, validateRoomRequest, reserveRoomHours, roomBookingTelegramText, setRoomCloseout, setRoomCallStatus, ROOM_CALL_STATUSES, cancelRoomCloseout, uniqueRoomRecords, roomSourceOf, ROOM_SOURCES, rescheduleRoomBooking, roomRescheduleTelegramText, addRoomNote, deleteRoomNote } from '../_rooms.js';
@@ -279,7 +279,7 @@ async function notifyTelegramDayAction(dateISO, kindLabel, count) {
 async function shiftStartMissing(body) {
   if (!body || body.fromStaff !== true) return false;
   if (!isKvConfigured()) return false; // база не подключена вообще — как везде, не блокируем
-  return !(await getShiftStart(businessTodayISO()));
+  return !(await getShiftStart(shiftDateISO())); // 29.11.2026: день смены (до 05:00 — вчерашняя)
 }
 const SHIFT_START_REQUIRED = {
   error: 'Сначала впишите, сколько денег в кассе на начало смены.',

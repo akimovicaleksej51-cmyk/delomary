@@ -232,7 +232,10 @@ export async function computeCashRegister(toISO) {
   const shiftStart = balance - shiftIn + shiftOut;
   // 26.11.2026: сумма, которую сотрудник сам вписал на начало смены (окно перед
   // первой сверкой в staff.html). null — ещё не вписана.
-  const shiftStartEntered = await getShiftStart(toISO);
+  // 29.11.2026: если смотрим «сегодня» — берём день СМЕНЫ (до 05:00 утра это
+  // ещё вчерашняя смена, см. shiftDateISO ниже), иначе — сам день.
+  const shiftDay = toISO === minskTodayISO() ? shiftDateISO() : toISO;
+  const [shiftStartEntered, shiftEnds] = await Promise.all([getShiftStart(shiftDay), getShiftEnds(shiftDay)]);
 
   // Recent cashouts for the admin list — a separate, shorter window so the
   // panel doesn't have to render months of history every time it opens.
@@ -276,6 +279,10 @@ export async function computeCashRegister(toISO) {
       counts: shiftCounts,
       // { amount, at, by, computed } или null
       startEntered: shiftStartEntered,
+      // 29.11.2026: закрытия смены (сумма на конец, см. addShiftEnd) — последнее в конце
+      endEntered: shiftEnds.length ? shiftEnds[shiftEnds.length - 1] : null,
+      ends: shiftEnds,
+      shiftDateISO: shiftDay,
     },
   };
 }
@@ -757,4 +764,47 @@ export async function computeNonCashDay(now = new Date()) {
   out.erip = Math.round(out.erip * 100) / 100;
   out.items.sort((a, b) => String(a.time).localeCompare(String(b.time)));
   return out;
+}
+
+// ── 29.11.2026: день СМЕНЫ и сумма на КОНЕЦ смены ───────────────────────────
+// Смена заканчивается после полуночи (последняя игра в 23:00, сверки и
+// закрытие — около 00:30–01:30). Поэтому «день смены» считается до 05:00 утра
+// по Минску: в 00:40 это ещё вчерашняя смена. По нему записываются сумма на
+// начало смены, закрытие смены и считается вечерняя сводка.
+export const SHIFT_CUTOFF_HOUR = 5;
+export function shiftDateISO(now = new Date()) {
+  return new Date(now.getTime() + 3 * 3600 * 1000 - SHIFT_CUTOFF_HOUR * 3600 * 1000).toISOString().slice(0, 10);
+}
+function minskTodayISO(now = new Date()) {
+  return new Date(now.getTime() + 3 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+//   shiftend:<ISO date>  STRING, JSON array закрытий смены (обычно одно; если
+//                        пересчитали ещё раз — несколько, последнее главное):
+//                        [{ id, amount, expected, by, note, at }]
+//                        expected — сколько по системе должно быть в кассе в
+//                        момент закрытия (как у пересчёта кассы).
+export async function getShiftEnds(dateISO) {
+  const raw = await kv('get', `shiftend:${dateISO}`);
+  if (!raw) return [];
+  try {
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr.filter((x) => x && Number.isFinite(Number(x.amount))) : [];
+  } catch {
+    return [];
+  }
+}
+export async function addShiftEnd(dateISO, { amount, expected, by, note }) {
+  const list = await getShiftEnds(dateISO);
+  const entry = {
+    id: `se${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    amount: toAmount(amount),
+    expected: Math.round((Number(expected) || 0) * 100) / 100,
+    by: String(by || '').trim().slice(0, 60),
+    note: String(note || '').trim().slice(0, 200),
+    at: new Date().toISOString(),
+  };
+  list.push(entry);
+  const ok = await kv('set', `shiftend:${dateISO}`, JSON.stringify(list.slice(-10)), 'EX', SHIFTSTART_TTL_SECONDS);
+  return ok === 'OK' ? entry : null;
 }

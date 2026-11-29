@@ -897,6 +897,14 @@
   .shift-value{font-family:var(--display); font-weight:400; font-size:30px; color:var(--paper); line-height:1.1;}
   .shift-tile.now .shift-value{color:var(--ochre-bright);}
   .shift-sub{font-size:11.5px; color:var(--muted); margin-top:4px; line-height:1.35;}
+  /* 29.11.2026: закрытие смены (сумма на конец) */
+  .shift-end{background:var(--black-3, #1a1a1a); border:1px solid #2a2a2a; border-radius:12px; padding:12px 14px; margin:0 0 16px;}
+  .shift-end-head{display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;}
+  .shift-end-title{font-size:13px; font-weight:700;}
+  .shift-end-row{font-size:12.5px; color:var(--muted); margin-top:6px; line-height:1.45;}
+  .shift-end-row b{color:var(--paper);}
+  .shift-end-ok{color:#3ecb5e;}
+  .shift-end-bad{color:#e66767; font-weight:700;}
   .noncash-day{all:unset; box-sizing:border-box; display:block; width:100%; cursor:pointer; background:var(--black-3); border:1px solid #2a2a2a; border-radius:12px; padding:12px 14px; margin:0 0 18px;}
   .noncash-day[hidden]{display:none;}
   .summary-send{display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; background:var(--black-3); border:1px solid #2a2a2a; border-radius:12px; padding:12px 14px; margin:0 0 6px;}
@@ -1428,7 +1436,8 @@
       <!-- 05.10.2026: касса по сменам — начало/конец каждого дня и всё, из чего они сложились -->
       <div id="ledgerContent"><div class="load-note">Загрузка кассы по сменам…</div></div>
       <div id="reportContent"><div class="load-note">Загрузка…</div></div>
-      <div class="stats-chart-head" style="margin-top:22px;"><span class="stats-chart-title">Скачать таблицу за период</span></div>
+      <div class="stats-chart-head" style="margin-top:22px;"><span class="stats-chart-title">Скачать Excel за период</span></div>
+      <p style="color:var(--muted); font-size:12.5px; margin:-4px 0 10px; line-height:1.45;">Один файл, несколько листов: итог, по дням, брони квеста, комната, расходы и выплаты. По умолчанию — месяц, который открыт выше.</p>
       <div class="pay-split" style="margin-bottom:10px;">
         <div class="pay-split-item" style="flex:1 1 130px;"><span>С</span><input type="date" id="reportDownloadFrom"></div>
         <div class="pay-split-item" style="flex:1 1 130px;"><span>По</span><input type="date" id="reportDownloadTo"></div>
@@ -1555,6 +1564,12 @@
       </div>
     </div>
     <div class="finance-balance-sub" id="financeBalanceSub" style="text-align:center; margin:-8px 0 16px;"></div>
+
+    <!-- 29.11.2026: закрытие смены (закрывает персонал в своей панели) -->
+    <div class="shift-end" id="shiftEndBox">
+      <div class="shift-end-head"><span class="shift-end-title">Конец смены</span></div>
+      <div id="shiftEndStatus"></div>
+    </div>
 
     <!-- 04.11.2026: безнал за день (с 01:00 до 01:00), только в админке менеджеров -->
     <button type="button" class="noncash-day" id="nonCashDay" aria-expanded="false" hidden></button>
@@ -4167,12 +4182,21 @@
   // не выполнится без них; если очистка снова понадобится (например,
   // после ещё одного раунда тестирования), кнопку можно вернуть.
 
+  // 29.11.2026: период «Скачать Excel» следует за месяцем, открытым в Бухгалтерии
+  function syncDownloadRangeToViewedMonth(){
+    const f = document.getElementById('reportDownloadFrom'), t = document.getElementById('reportDownloadTo');
+    if (!f || !t) return;
+    const { fromISO, toISO } = monthRangeISO(reportViewYear, reportViewMonth);
+    f.value = fromISO; t.value = toISO;
+  }
   document.getElementById('reportMonthPrev').addEventListener('click', () => {
     reportViewMonth--; if (reportViewMonth < 0){ reportViewMonth = 11; reportViewYear--; }
+    syncDownloadRangeToViewedMonth();
     loadReport();
   });
   document.getElementById('reportMonthNext').addEventListener('click', () => {
     reportViewMonth++; if (reportViewMonth > 11){ reportViewMonth = 0; reportViewYear++; }
+    syncDownloadRangeToViewedMonth();
     loadReport();
   });
 
@@ -5008,8 +5032,10 @@
       const rows = (out.bookings || []).slice().sort((a,b) => {
         return a.dateISO === b.dateISO ? String(a.time).localeCompare(b.time) : a.dateISO.localeCompare(b.dateISO);
       });
-      if (!rows.length){
-        msg.textContent = 'За этот период нет ни одной брони.';
+      const roomRowsAll = (out.roomBookings || []).slice().sort((a,b) => (a.dateISO + (a.startTime || '')).localeCompare(b.dateISO + (b.startTime || '')));
+      const cashoutRows = (out.cashouts || []).slice().sort((a,b) => (a.dateISO + (a.createdAt || '')).localeCompare(b.dateISO + (b.createdAt || '')));
+      if (!rows.length && !roomRowsAll.length && !cashoutRows.length){
+        msg.textContent = 'За этот период нет ни броней, ни расходов.';
         return;
       }
       // 23.09.2026: added "Как создано"/"Перенос" — this download's own
@@ -5048,8 +5074,70 @@
           moveNote,
         ];
       });
-      downloadAsXlsx(header, dataRows, `отчёт_${fromISO}_${toISO}`);
-      msg.textContent = `Готово — ${rows.length} ${rows.length === 1 ? 'строка' : 'строк'} за ${fromISO} — ${toISO}.`;
+      // 29.11.2026: один файл, несколько листов (раньше — только брони квеста)
+      const N = v => { const x = parseFloat(String(v == null ? '' : v).replace(',', '.')); return Number.isFinite(x) ? x : ''; };
+      const num0 = v => { const x = N(v); return x === '' ? 0 : x; };
+      const R2 = v => Math.round(v * 100) / 100;
+      const daysAll = (out.days || []).filter(d => d.dateISO >= fromISO && d.dateISO <= toISO);
+      const OUT_LABEL = { incasso:'Инкассация', salary:'ЗП', expense:'Расход' };
+      const sumType = t => R2(cashoutRows.filter(c => c.type === t).reduce((s, c) => s + num0(c.amount), 0));
+      const tot = k => R2(daysAll.reduce((s, d) => s + (Number(d[k]) || 0), 0));
+      const sheets = [];
+      // Итого
+      sheets.push({ name:'Итого', rows: [
+        ['Период', `${fromISO} — ${toISO}`],
+        [],
+        ['Брони квеста', daysAll.reduce((s, d) => s + (d.bookings || 0), 0)],
+        ['Брони комнаты (со сверкой)', daysAll.reduce((s, d) => s + (d.roomCount || 0), 0)],
+        [],
+        ['Наличные (квест + комната)', tot('cash')],
+        ['Безнал', tot('card')],
+        ['ЕРИП', tot('erip')],
+        ['Всего пришло', R2(tot('cash') + tot('card') + tot('erip'))],
+        ['  в том числе комната', tot('room')],
+        [],
+        ['Инкассация', sumType('incasso')],
+        ['ЗП из кассы', sumType('salary')],
+        ['Расходы', sumType('expense')],
+        ['Всего ушло из кассы', R2(sumType('incasso') + sumType('salary') + sumType('expense'))],
+        [],
+        ['Наличные минус всё, что ушло', R2(tot('cash') - sumType('incasso') - sumType('salary') - sumType('expense'))],
+      ], cols:[30, 22] });
+      // По дням
+      sheets.push({ name:'По дням',
+        rows: [['Дата','Брони квеста','Нал','Безнал','ЕРИП','Комната (сумма)','Брони комнаты','Расходы','ЗП','Инкассация','Нал минус ушло'],
+          ...daysAll.map(d => [d.dateISO, d.bookings || 0, R2(d.cash || 0), R2(d.card || 0), R2(d.erip || 0), R2(d.room || 0), d.roomCount || 0,
+            R2(d.expenses || 0), R2(d.salary != null ? d.salary : (d.payroll || 0)), R2(d.incasso || 0), R2(d.netChange || 0)])],
+        cols:[12,12,10,10,10,15,13,10,10,11,15] });
+      // Брони квеста (как раньше)
+      sheets.push({ name:'Брони квеста', rows: [header, ...dataRows], cols:[11,7,11,12,18,16,7,8,8,8,8,16,16,12,12,22,30,12,22] });
+      // Комната
+      sheets.push({ name:'Комната',
+        rows: [['Дата','С','До','Сеансов','Тип','Имя','Телефон','Источник','Цена','Нал','Безнал','ЕРИП','Сверка','Ответственный','Комментарий гостя','Комментарии менеджеров'],
+          ...roomRowsAll.map(r => {
+            const c = r.closeout && r.closeout.done ? r.closeout : null;
+            const notes = (Array.isArray(r.notes) ? r.notes : []).map(n => `${n.by || '—'}: ${n.text || ''}`).join(' | ');
+            return [r.dateISO || '', r.startTime || '', r.endTime || '', Number(r.sessions || r.hours) || '',
+              r.technical ? 'Техническая' : 'Клиент', r.technical ? '' : (r.name || ''), r.technical ? '' : (r.phone || ''),
+              r.technical ? '' : (r.channel || 'Сайт'), r.technical ? '' : N(r.price),
+              N(r.payCash), N(r.payCard), N(r.payErip),
+              r.technical ? '' : (!c ? 'не проведена' : c.played === false ? 'не состоялась' : 'проведена'),
+              c ? (c.responsible || '') : '', r.comment || '', notes];
+          })],
+        cols:[11,6,6,8,11,18,16,14,8,8,8,8,14,16,30,40] });
+      // Расходы и выплаты
+      sheets.push({ name:'Расходы и выплаты',
+        rows: [['Дата','Вид','Описание','Кому (ЗП)','Сумма'],
+          ...cashoutRows.map(c => [c.dateISO || '', OUT_LABEL[c.type] || c.type || '', c.label || '', c.actor || '', N(c.amount)])],
+        cols:[11,12,36,16,10] });
+      const wb = XLSX.utils.book_new();
+      sheets.forEach(sh => {
+        const ws = XLSX.utils.aoa_to_sheet(sh.rows);
+        if (sh.cols) ws['!cols'] = sh.cols.map(w => ({ wch: w }));
+        XLSX.utils.book_append_sheet(wb, ws, sh.name);
+      });
+      XLSX.writeFile(wb, `отчёт_${fromISO}_${toISO}.xlsx`);
+      msg.textContent = `Готово: ${rows.length} брон. квеста, ${roomRowsAll.length} брон. комнаты, ${cashoutRows.length} расход. и выплат за ${fromISO} — ${toISO}.`;
     } catch(err){
       msg.textContent = 'Ошибка сети. Попробуйте ещё раз.';
     }
@@ -6329,6 +6417,28 @@
     try { return new Date(iso).toLocaleTimeString('ru-RU', { timeZone:'Europe/Minsk', hour:'2-digit', minute:'2-digit' }); }
     catch { return ''; }
   }
+  // 29.11.2026: закрытие смены — строка в Кассе (последнее закрытие главное,
+  // предыдущие — мелко ниже).
+  function shiftEndRowHtml(e){
+    const d = Math.round((Number(e.amount) - Number(e.expected)) * 100) / 100;
+    const res = d === 0 ? '<span class="shift-end-ok">сходится ✓</span>'
+      : `<span class="shift-end-bad">${d < 0 ? 'недостача' : 'излишек'} ${escapeHtml(brAmount(Math.abs(d)))}</span>`;
+    return `<b>${escapeHtml(brAmount(e.amount))}</b> · ${escapeHtml(e.by || '—')}${e.at ? ' в ' + escapeHtml(minskTime(e.at)) : ''} · по системе ${escapeHtml(brAmount(e.expected))} — ${res}${e.note ? ' · ' + escapeHtml(e.note) : ''}`;
+  }
+  function renderShiftEnd(sh){
+    const box = document.getElementById('shiftEndBox');
+    if (!box) return;
+    const ends = (sh && Array.isArray(sh.ends)) ? sh.ends : [];
+    const last = ends[ends.length - 1];
+    const status = document.getElementById('shiftEndStatus');
+    status.innerHTML = last
+      ? `<div class="shift-end-row">Закрыта: ${shiftEndRowHtml(last)}</div>` +
+        (ends.length > 1 ? ends.slice(0, -1).reverse().map(e => `<div class="shift-end-row" style="opacity:.7;">раньше: ${shiftEndRowHtml(e)}</div>`).join('') : '')
+      : '<div class="shift-end-row">Смена ещё не закрыта — её закрывает персонал в своей панели.</div>';
+    const btn = document.getElementById('shiftEndOpen');
+    if (btn) btn.textContent = last ? 'Пересчитать заново' : '🔒 Закрыть смену';
+  }
+
   function renderShiftBlock(state){
     const sh = state.shift || null;
     const startEl = document.getElementById('shiftStartValue');
@@ -6370,6 +6480,7 @@
     });
     document.getElementById('shiftMoveSub').textContent =
       `за смену: +${Math.round(sh.cashIn)} нал. от броней, −${Math.round(sh.cashOut)} расходы/ЗП`;
+    renderShiftEnd(sh);
     const counts = sh.counts || [];
     document.getElementById('cashCountList').innerHTML = counts.slice().reverse().map(c => `
       <div class="cash-count-row">
