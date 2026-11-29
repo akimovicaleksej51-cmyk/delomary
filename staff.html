@@ -1043,18 +1043,6 @@
       <div id="shiftEndStatus"></div>
     </div>
 
-    <div class="cash-count">
-      <div class="cash-count-head">
-        <span class="cash-count-title">Пересчёт кассы</span>
-        <span class="cash-count-hint">пересчитайте наличные и впишите сумму — система сравнит с тем, сколько должно быть</span>
-      </div>
-      <div class="pay-split">
-        <div class="pay-split-item" style="flex:1 1 140px;"><span>Фактически в кассе, Br</span><input type="text" id="cashCountAmount" inputmode="decimal" placeholder="0"></div>
-        <div class="pay-split-item" style="flex:2 1 180px;"><span>Комментарий</span><input type="text" id="cashCountNote" maxlength="200" placeholder="Например: сдаю смену"></div>
-      </div>
-      <button class="btn-secondary" id="cashCountSave" style="margin-top:10px;">Сверить с системой</button>
-      <div id="cashCountList"></div>
-    </div>
 
     <details class="finance-opening">
       <summary>Задать точку отсчёта вручную</summary>
@@ -3303,12 +3291,6 @@
     document.getElementById('shiftMoveSub').textContent =
       `за смену: +${Math.round(sh.cashIn)} нал. от броней, −${Math.round(sh.cashOut)} расходы/ЗП`;
     renderShiftEnd(sh);
-    const counts = sh.counts || [];
-    document.getElementById('cashCountList').innerHTML = counts.slice().reverse().map(c => `
-      <div class="cash-count-row">
-        <span><span class="cc-time">${escapeHtml(minskTime(c.at))}</span> · факт <b>${brAmount(c.amount)}</b>, по системе ${brAmount(c.expected)}${c.note ? ' · ' + escapeHtml(c.note) : ''}</span>
-        ${cashDiffBadge(Number(c.amount) - Number(c.expected))}
-      </div>`).join('');
   }
   // 29.11.2026: закрытие смены — строка в Кассе (последнее закрытие главное,
   // предыдущие — мелко ниже).
@@ -3376,38 +3358,6 @@
   document.getElementById('shiftEndSave').addEventListener('click', saveShiftEnd);
   ['shiftEndAmount','shiftEndBy','shiftEndNote'].forEach(id => document.getElementById(id).addEventListener('keydown', e => { if (e.key === 'Enter') saveShiftEnd(); }));
 
-  document.getElementById('cashCountSave').addEventListener('click', async () => {
-    const amountEl = document.getElementById('cashCountAmount');
-    const noteEl = document.getElementById('cashCountNote');
-    const amount = amountEl.value.trim();
-    if (!/\d/.test(amount)){
-      financeMsg.textContent = 'Впишите, сколько денег фактически в кассе.'; financeMsg.className = 'modal-msg err';
-      amountEl.focus();
-      return;
-    }
-    const btn = document.getElementById('cashCountSave');
-    btn.disabled = true;
-    try{
-      const res = await fetch('/api/admin/finance', {
-        method:'POST', headers: authHeaders(),
-        body: JSON.stringify({ action:'addCashCount', amount, note: noteEl.value.trim() })
-      });
-      const out = await res.json().catch(() => ({}));
-      if (!res.ok){ financeMsg.textContent = out.error || 'Не удалось сохранить.'; financeMsg.className = 'modal-msg err'; return; }
-      amountEl.value = ''; noteEl.value = '';
-      const last = (out.shift && out.shift.counts || []).slice(-1)[0];
-      const diff = last ? Math.round((Number(last.amount) - Number(last.expected)) * 100) / 100 : 0;
-      financeMsg.textContent = !last ? 'Сохранено.' : diff === 0 ? 'Касса сходится ✓' :
-        diff < 0 ? `Недостача ${brAmount(-diff)} — проверьте записи за смену (в Бухгалтерии видно каждую бронь и расход).` :
-        `Излишек ${brAmount(diff)} — возможно, не внесена оплата наличными по какой-то брони.`;
-      financeMsg.className = 'modal-msg ' + (diff === 0 ? 'ok' : 'err');
-      renderFinanceState(out);
-    } catch(err){
-      financeMsg.textContent = 'Ошибка сети. Попробуйте ещё раз.'; financeMsg.className = 'modal-msg err';
-    } finally {
-      btn.disabled = false;
-    }
-  });
 
   // ---------- 06.10.2026: мои игры и ЗП ----------
   // Игры берутся из того же отчёта, что "Кто сколько отыграл" в Бухгалтерии
