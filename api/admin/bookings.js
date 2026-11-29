@@ -108,7 +108,7 @@ import { scheduleGameCloseout, cancelGameCloseout, stripCloseoutFields, setManua
 import { toAmount, addRoomPayouts, roomPaidSessions, ROOM_PAY_PER_SESSION, getShiftStart } from '../_finance.js';
 import { businessToday, businessDateTime, todayISO as businessTodayISO } from '../_time.js';
 import { escapeTgHtml, dateTimeBlock, formatDateRu, urgencyLead, tgPhoneLine } from '../_telegram.js';
-import { listRoomBookings, cancelRoomBooking, roomCancelTelegramText, validateRoomRequest, reserveRoomHours, roomBookingTelegramText, setRoomCloseout, setRoomCallStatus, ROOM_CALL_STATUSES, cancelRoomCloseout, uniqueRoomRecords, roomSourceOf, ROOM_SOURCES, rescheduleRoomBooking, roomRescheduleTelegramText } from '../_rooms.js';
+import { listRoomBookings, cancelRoomBooking, roomCancelTelegramText, validateRoomRequest, reserveRoomHours, roomBookingTelegramText, setRoomCloseout, setRoomCallStatus, ROOM_CALL_STATUSES, cancelRoomCloseout, uniqueRoomRecords, roomSourceOf, ROOM_SOURCES, rescheduleRoomBooking, roomRescheduleTelegramText, addRoomNote, deleteRoomNote } from '../_rooms.js';
 
 // Was 3 (just enough buffer for very recent ACTIVE bookings) until
 // 22.09.2026 — with the new "Проведённые" tab (see admin.html/staff.html),
@@ -534,6 +534,20 @@ export default async function handler(req, res) {
       }
       const roomBookings = await listRoomBookings();
       return res.status(200).json({ ok: true, booking: updated, roomBookings, payouts: payoutsCreated, payoutError });
+    }
+    // 29.11.2026: комментарии менеджеров к брони комнаты (и в Персонале, и в админке).
+    //   { action:'addRoomNote', dateISO, bookingId, text, by }
+    //   { action:'deleteRoomNote', dateISO, bookingId, noteId }
+    if (action === 'addRoomNote' || action === 'deleteRoomNote') {
+      const dateISO = isValidDateISO(body.dateISO) ? body.dateISO : '';
+      const bookingId = typeof body.bookingId === 'string' ? body.bookingId : '';
+      if (!dateISO || !bookingId) return res.status(400).json({ error: 'Некорректный запрос.' });
+      const out = action === 'addRoomNote'
+        ? await addRoomNote(dateISO, bookingId, { text: body.text, by: body.by })
+        : await deleteRoomNote(dateISO, bookingId, body.noteId);
+      if (!out.ok) return res.status(out.status || 500).json({ error: out.error });
+      const roomBookings = await listRoomBookings();
+      return res.status(200).json({ ok: true, booking: out.booking, roomBookings });
     }
     if (action === 'cancelRoomCloseout') {
       const dateISO = isValidDateISO(body.dateISO) ? body.dateISO : '';

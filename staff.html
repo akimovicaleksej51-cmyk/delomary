@@ -489,6 +489,19 @@
   .room-badge.bad{background:rgba(229,72,77,.15); color:var(--danger-bright);}
   .room-meta-inline{color:var(--muted); font-size:13px;}
   .room-actions{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;}
+  /* 29.11.2026: комментарии менеджеров к брони комнаты */
+  .room-notes{margin-top:8px; display:flex; flex-direction:column; gap:6px;}
+  .room-note{background:#1b1b1b; border:1px solid #2a2a2a; border-left:3px solid var(--ochre-bright, #e8c35a); border-radius:8px; padding:7px 30px 7px 10px; position:relative; font-size:13px; line-height:1.45; white-space:pre-wrap; word-break:break-word;}
+  .room-note-meta{display:block; font-size:11.5px; color:var(--muted); margin-bottom:2px;}
+  .room-note-del{position:absolute; top:4px; right:4px; background:none; border:none; color:var(--muted); cursor:pointer; font-size:12px; padding:4px 6px; border-radius:6px;}
+  .room-note-del:hover{color:var(--paper); background:#2a2a2a;}
+  .room-note-del.armed{color:#e66767; font-size:11px;}
+  .room-note-form{margin-top:10px; display:flex; flex-direction:column; gap:8px;}
+  .room-note-form textarea, .room-note-form input{width:100%; box-sizing:border-box; padding:10px 12px; border-radius:8px; border:1px solid #333; background:var(--black-2); color:var(--paper); font-size:15px; font-family:var(--sans);}
+  .room-note-form textarea{min-height:72px; resize:vertical; line-height:1.4;}
+  .room-note-form textarea:focus, .room-note-form input:focus{outline:none; border-color:var(--ochre-bright, #e8c35a);}
+  .room-note-form .rn-row{display:flex; gap:8px;}
+  .room-note-form .rn-row .btn, .room-note-form .rn-row .btn-secondary{flex:1;}
   .room-actions:empty{display:none;}
   .room-actions button{padding:8px 12px; font-size:12.5px;}
   .room-actions .room-cancel, .room-actions .room-reset{border-color:var(--danger-bright) !important; color:var(--danger-bright) !important;}
@@ -1453,7 +1466,9 @@
         : '<span class="row-call-badge">☎ Не прозвонили</span>';
     const st = roomListSourceTag(r);
     const n = Number(r.sessions || r.hours) || 0;
-    const sub = [r.phone, r.channel ? `Источник: ${r.channel}` : '', r.hostGameLabel ? `${r.hostGameLabel} — цену уточнить` : '', r.comment].filter(Boolean).join(' · ');
+    const sub = [r.phone, r.channel ? `Источник: ${r.channel}` : '', r.hostGameLabel ? `${r.hostGameLabel} — цену уточнить` : '', r.comment,
+      // 29.11.2026: последний комментарий менеджера (+ сколько их всего)
+      Array.isArray(r.notes) && r.notes.length ? `💬 ${r.notes[r.notes.length - 1].text}${r.notes.length > 1 ? ` (+${r.notes.length - 1})` : ''}` : ''].filter(Boolean).join(' · ');
     const price = Number(r.price);
     return `
             <div class="booking-row room-row has-src" data-room-id="${escapeHtml(r.bookingId)}" data-room-date="${escapeHtml(r.dateISO)}">
@@ -2723,6 +2738,7 @@
         html += `<div class="room-card tech" data-room-card="${escapeHtml(b.bookingId)}">
         <div class="room-card-top"><span class="room-time">${escapeHtml(b.startTime)}–${escapeHtml(b.endTime)}</span><span class="room-tech-tag">Техническая · ${b.sessions ? roomSessWord(Number(b.sessions)) : roomHoursWord(Number(b.hours) || 0)}</span></div>
         ${b.comment ? `<div class="room-meta">${escapeHtml(b.comment)}</div>` : '<div class="room-meta">Сеансы закрыты</div>'}
+        ${roomNotesHtml(b)}
         ${ROOM_CAN_CANCEL ? `<div class="room-actions"><button type="button" class="btn-secondary room-cancel" data-date="${escapeHtml(b.dateISO)}" data-id="${escapeHtml(b.bookingId)}">Открыть сеансы (отменить)</button></div>` : ''}
       </div>`;
         return;
@@ -2736,12 +2752,15 @@
         ${b.hostGameLabel ? `<span class="room-game">${escapeHtml(b.hostGameLabel)} — цену уточнить</span>` : ''}
         ${b.comment ? `<div class="room-meta">${escapeHtml(b.comment)}</div>` : ''}
         ${done && b.closeout.note ? `<div class="room-meta">Сверка: ${escapeHtml(b.closeout.note)}</div>` : ''}
+        ${roomNotesHtml(b)}
         <div class="room-sverka">${roomSverkaLine(b)}</div>
         <div class="room-actions">
+          <button type="button" class="btn-secondary room-note-btn" data-id="${escapeHtml(b.bookingId)}">${roomNoteOpen === b.bookingId ? 'Скрыть' : '💬 Комментарий'}</button>
           ${started || done ? `<button type="button" class="btn-secondary room-sverka-btn" data-id="${escapeHtml(b.bookingId)}">${done ? 'Изменить сверку' : 'Провести сверку'}</button>` : ''}
           ${done ? `<button type="button" class="btn-secondary room-reset" data-date="${escapeHtml(b.dateISO)}" data-id="${escapeHtml(b.bookingId)}">Сбросить сверку</button>` : ''}
           ${ROOM_CAN_CANCEL && !started && !done ? `<button type="button" class="btn-secondary room-cancel" data-date="${escapeHtml(b.dateISO)}" data-id="${escapeHtml(b.bookingId)}">Отменить бронь</button>` : ''}
         </div>
+        ${roomNoteOpen === b.bookingId ? roomNoteFormHtml(b) : ''}
         ${roomOpenForm === b.bookingId ? roomFormHtml(b) : ''}
       </div>`;
     });
@@ -2887,7 +2906,70 @@
     }
     run();
   }
+  // ---------- 29.11.2026: комментарии менеджеров к брони комнаты ----------
+  // Хранятся в брони (notes: [{ id, text, by, at }], api/_rooms.js), видны и в
+  // Персонале, и в админке. Комментарий гостя из формы брони (b.comment) — отдельно.
+  let roomNoteOpen = ''; // bookingId, у которого раскрыта форма комментария
+  const ROOM_NOTE_NAME_KEY = 'roomNoteBy';
+  function roomNoteWhen(iso){
+    const d = new Date(iso);
+    if (isNaN(d)) return '';
+    const p = new Date(d.getTime() + 3 * 3600 * 1000); // Минск = UTC+3
+    const two = n => String(n).padStart(2, '0');
+    return `${two(p.getUTCDate())}.${two(p.getUTCMonth() + 1)} ${two(p.getUTCHours())}:${two(p.getUTCMinutes())}`;
+  }
+  function roomNotesHtml(b){
+    const notes = Array.isArray(b.notes) ? b.notes : [];
+    if (!notes.length) return '';
+    return `<div class="room-notes">${notes.map(n => `<div class="room-note"><span class="room-note-meta">💬 ${escapeHtml(n.by || 'Без имени')} · ${escapeHtml(roomNoteWhen(n.at))}</span>${escapeHtml(n.text || '')}<button type="button" class="room-note-del" title="Удалить комментарий" data-date="${escapeHtml(b.dateISO)}" data-id="${escapeHtml(b.bookingId)}" data-note="${escapeHtml(n.id)}">✕</button></div>`).join('')}</div>`;
+  }
+  function roomNoteFormHtml(b){
+    let by = '';
+    try { by = localStorage.getItem(ROOM_NOTE_NAME_KEY) || localStorage.getItem('sverkaStaffName') || ''; } catch(e) {}
+    return `<div class="room-note-form" data-id="${escapeHtml(b.bookingId)}" data-date="${escapeHtml(b.dateISO)}">
+      <textarea class="rn-text" maxlength="500" placeholder="Например: гости попросили торт к 19:00, перезвонить завтра"></textarea>
+      <input class="rn-by" maxlength="60" placeholder="Ваше имя" value="${escapeHtml(by)}">
+      <div class="rn-row"><button type="button" class="btn rn-save">Добавить</button><button type="button" class="btn-secondary rn-cancel">Отмена</button></div>
+      <div class="modal-msg rn-msg"></div>
+    </div>`;
+  }
+  async function roomNoteSave(form){
+    const msg = form.querySelector('.rn-msg');
+    const text = form.querySelector('.rn-text').value.trim();
+    const by = form.querySelector('.rn-by').value.trim();
+    if (!text){ msg.textContent = 'Напишите текст комментария.'; msg.className = 'modal-msg rn-msg err'; form.querySelector('.rn-text').focus(); return; }
+    if (!by){ msg.textContent = 'Впишите своё имя.'; msg.className = 'modal-msg rn-msg err'; form.querySelector('.rn-by').focus(); return; }
+    const btn = form.querySelector('.rn-save'); btn.disabled = true;
+    try{
+      const res = await fetch('/api/admin/bookings', { method:'POST', headers: authHeaders(),
+        body: JSON.stringify({ action:'addRoomNote', dateISO: form.dataset.date, bookingId: form.dataset.id, text, by }) });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok){ msg.textContent = out.error || 'Не удалось сохранить комментарий.'; msg.className = 'modal-msg rn-msg err'; btn.disabled = false; return; }
+      try { localStorage.setItem(ROOM_NOTE_NAME_KEY, by); } catch(e) {}
+      roomBookingsData = out.roomBookings || roomBookingsData;
+      roomNoteOpen = '';
+      roomBookingsMsg.textContent = 'Комментарий добавлен.'; roomBookingsMsg.className = 'modal-msg ok';
+      renderRoomBookings();
+    } catch(err){ msg.textContent = 'Ошибка сети. Попробуйте ещё раз.'; msg.className = 'modal-msg rn-msg err'; btn.disabled = false; }
+  }
+  // true — клик обработан здесь
+  function roomNoteClick(e){
+    const nb = e.target.closest('.room-note-btn');
+    if (nb){ roomNoteOpen = roomNoteOpen === nb.dataset.id ? '' : nb.dataset.id; renderRoomBookings();
+      if (roomNoteOpen){ const t = roomBookingsList.querySelector('.room-note-form .rn-text'); if (t) t.focus(); }
+      return true; }
+    if (e.target.closest('.rn-cancel')){ roomNoteOpen = ''; renderRoomBookings(); return true; }
+    const sv = e.target.closest('.rn-save');
+    if (sv){ roomNoteSave(sv.closest('.room-note-form')); return true; }
+    const del = e.target.closest('.room-note-del');
+    if (del){
+      armOrRun(del, 'Удалить?', () => roomPost({ action:'deleteRoomNote', dateISO: del.dataset.date, bookingId: del.dataset.id, noteId: del.dataset.note }, 'Комментарий удалён.', del));
+      return true;
+    }
+    return false;
+  }
   roomBookingsList.addEventListener('click', (e) => {
+    if (roomNoteClick(e)) return;
     const sv = e.target.closest('.room-sverka-btn');
     if (sv){
       if (roomOpenForm === sv.dataset.id){ roomOpenForm = ''; renderRoomBookings(); return; } // закрыть форму — без проверки

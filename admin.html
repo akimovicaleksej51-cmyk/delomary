@@ -443,6 +443,19 @@
   .room-badge.bad{background:rgba(229,72,77,.15); color:var(--danger-bright);}
   .room-meta-inline{color:var(--muted); font-size:13px;}
   .room-actions{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;}
+  /* 29.11.2026: комментарии менеджеров к брони комнаты */
+  .room-notes{margin-top:8px; display:flex; flex-direction:column; gap:6px;}
+  .room-note{background:#1b1b1b; border:1px solid #2a2a2a; border-left:3px solid var(--ochre-bright, #e8c35a); border-radius:8px; padding:7px 30px 7px 10px; position:relative; font-size:13px; line-height:1.45; white-space:pre-wrap; word-break:break-word;}
+  .room-note-meta{display:block; font-size:11.5px; color:var(--muted); margin-bottom:2px;}
+  .room-note-del{position:absolute; top:4px; right:4px; background:none; border:none; color:var(--muted); cursor:pointer; font-size:12px; padding:4px 6px; border-radius:6px;}
+  .room-note-del:hover{color:var(--paper); background:#2a2a2a;}
+  .room-note-del.armed{color:#e66767; font-size:11px;}
+  .room-note-form{margin-top:10px; display:flex; flex-direction:column; gap:8px;}
+  .room-note-form textarea, .room-note-form input{width:100%; box-sizing:border-box; padding:10px 12px; border-radius:8px; border:1px solid #333; background:var(--black-2); color:var(--paper); font-size:15px; font-family:var(--sans);}
+  .room-note-form textarea{min-height:72px; resize:vertical; line-height:1.4;}
+  .room-note-form textarea:focus, .room-note-form input:focus{outline:none; border-color:var(--ochre-bright, #e8c35a);}
+  .room-note-form .rn-row{display:flex; gap:8px;}
+  .room-note-form .rn-row .btn, .room-note-form .rn-row .btn-secondary{flex:1;}
   .room-actions:empty{display:none;}
   .room-actions button{padding:8px 12px; font-size:12.5px;}
   .room-actions .room-cancel, .room-actions .room-reset{border-color:var(--danger-bright) !important; color:var(--danger-bright) !important;}
@@ -544,6 +557,18 @@
   .day-summary-bar .stats-kpis{margin-bottom:0;}
   @media (max-width:680px){ .day-summary-bar .stats-kpis{grid-template-columns:repeat(2,1fr);} }
   .stat-tile{background:var(--black-3); border:1px solid #2a2a2a; border-radius:12px; padding:14px 12px;}
+  /* 29.11.2026: плитка «Расходы + ЗП» нажимается — разбивка на инкассацию, ЗП и расходы */
+  button.stat-tile{font:inherit; color:inherit; text-align:left; cursor:pointer; width:100%;}
+  button.stat-tile:hover{border-color:var(--ochre-dim, #6b5a2a);}
+  .stat-tile .stat-more{display:block; font-size:11.5px; color:var(--muted); margin-top:6px;}
+  .stat-tile.open{border-color:var(--ochre-bright, #e8c35a);}
+  .out-breakdown{background:var(--black-2, #141414); border:1px solid #2a2a2a; border-radius:12px; padding:14px; margin:-6px 0 18px;}
+  .out-breakdown .stats-kpis{grid-template-columns:repeat(3,1fr); margin-bottom:12px;}
+  .out-breakdown .stat-tile.sel{border-color:var(--ochre-bright, #e8c35a);}
+  .out-breakdown .ob-hint{font-size:12px; color:var(--muted); margin:0 0 10px;}
+  .out-breakdown .ob-type{font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); white-space:nowrap;}
+  .out-breakdown td.ob-amt{text-align:right; white-space:nowrap;}
+  @media (max-width:680px){ .out-breakdown .stats-kpis{grid-template-columns:repeat(3,1fr); gap:6px;} .out-breakdown .stat-tile{padding:10px 8px;} }
   .stat-tile .stat-label{font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.03em; color:var(--muted); margin-bottom:6px;}
   .stat-tile .stat-value{font-family:var(--display); font-weight:400; font-size:26px; color:var(--paper); line-height:1;}
   .stat-tile.stat-completed .stat-value{color:#3ecb5e;}
@@ -2090,7 +2115,9 @@
         : '<span class="row-call-badge" data-room-call-badge="1">☎ Не прозвонили</span>';
     const st = roomListSourceTag(r);
     const n = Number(r.sessions || r.hours) || 0;
-    const sub = [r.phone, r.channel ? `Источник: ${r.channel}` : '', r.hostGameLabel ? `${r.hostGameLabel} — цену уточнить` : '', r.comment].filter(Boolean).join(' · ');
+    const sub = [r.phone, r.channel ? `Источник: ${r.channel}` : '', r.hostGameLabel ? `${r.hostGameLabel} — цену уточнить` : '', r.comment,
+      // 29.11.2026: последний комментарий менеджера (+ сколько их всего)
+      Array.isArray(r.notes) && r.notes.length ? `💬 ${r.notes[r.notes.length - 1].text}${r.notes.length > 1 ? ` (+${r.notes.length - 1})` : ''}` : ''].filter(Boolean).join(' · ');
     const price = Number(r.price);
     return `
             <div class="booking-row room-row has-src" data-room-id="${escapeHtml(r.bookingId)}" data-room-date="${escapeHtml(r.dateISO)}">
@@ -4023,6 +4050,9 @@
   // сервера, чтобы смена дня внутри того же месяца не дёргала API заново.
   let reportSelectedDayISO = null;
   let reportLastData = null;
+  // 29.11.2026: раскрыта ли разбивка «Расходы + ЗП» и какой тип выбран ('' = все)
+  let reportOutOpen = false;
+  let reportOutFilter = '';
 
   function openFinanceReportModal(){
     financeReportOverlay.classList.add('show');
@@ -4146,6 +4176,43 @@
     loadReport();
   });
 
+  // 29.11.2026: разбивка плитки «Расходы + ЗП» за месяц. Деление — как в Кассе
+  // (cashKindLabel): «ЗП» — выплата с человеком или подписью «ЗП…», остальные
+  // выплаты — «Инкассация», всё прочее — «Расход».
+  const OUT_TYPES = [
+    { key:'incasso', label:'Инкассация' },
+    { key:'salary',  label:'ЗП' },
+    { key:'expense', label:'Расходы' },
+  ];
+  function reportOutBreakdownHtml(data){
+    const days = (data && data.days) || [];
+    const items = Array.isArray(data && data.cashouts) ? data.cashouts : null;
+    const sum = { incasso: 0, salary: 0, expense: 0 };
+    if (items) items.forEach(c => { if (sum[c.type] != null) sum[c.type] += Number(c.amount) || 0; });
+    else days.forEach(d => { sum.incasso += d.incasso || 0; sum.salary += d.salary || 0; sum.expense += d.expenses || 0; });
+    const tiles = OUT_TYPES.map(t => `<button type="button" class="stat-tile${reportOutFilter === t.key ? ' sel' : ''}" data-out-type="${t.key}"><div class="stat-label">${t.label}</div><div class="stat-value">${Math.round(sum[t.key])}</div></button>`).join('');
+    if (!items){
+      return `<div class="out-breakdown"><div class="stats-kpis">${tiles}</div><div class="ob-hint">Список записей появится после обновления сервера.</div></div>`;
+    }
+    const typeLabel = k => (OUT_TYPES.find(t => t.key === k) || {}).label || '';
+    const shown = items.filter(c => !reportOutFilter || c.type === reportOutFilter)
+      .slice().sort((a, b) => (b.dateISO + (b.createdAt || '')).localeCompare(a.dateISO + (a.createdAt || '')));
+    const rows = shown.map(c => {
+      const what = [c.label, c.actor && !String(c.label || '').includes(c.actor) ? c.actor : ''].filter(Boolean).join(' · ') || '—';
+      const [, m, d] = String(c.dateISO).split('-');
+      return `<tr><td style="white-space:nowrap;">${escapeHtml(d + '.' + m)}</td><td style="text-align:left;"><span class="ob-type">${typeLabel(c.type)}</span><br>${escapeHtml(what)}</td><td class="ob-amt">${escapeHtml(brAmount(c.amount))}</td></tr>`;
+    }).join('');
+    const hint = reportOutFilter ? `Показано: ${typeLabel(reportOutFilter).toLowerCase()} · нажмите ещё раз, чтобы показать всё` : 'Нажмите на плитку, чтобы оставить в списке только её';
+    return `<div class="out-breakdown">
+      <div class="stats-kpis">${tiles}</div>
+      <div class="ob-hint">${hint}</div>
+      <div style="overflow-x:auto;"><table class="stats-table">
+        <thead><tr><th>Дата</th><th style="text-align:left;">Что</th><th>Сумма</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="3" style="text-align:center; color:var(--muted);">Записей нет</td></tr>'}</tbody>
+      </table></div>
+    </div>`;
+  }
+
   function renderReport(data){
     reportLastData = data;
     const days = data.days || [];
@@ -4218,8 +4285,9 @@
         <div class="stat-tile"><div class="stat-label">Нал</div><div class="stat-value">${Math.round(totalCash)}</div></div>
         <div class="stat-tile"><div class="stat-label">Безнал</div><div class="stat-value">${Math.round(totalCard)}</div></div>
         <div class="stat-tile"><div class="stat-label">ЕРИП</div><div class="stat-value">${Math.round(totalErip)}</div></div>
-        <div class="stat-tile"><div class="stat-label">Расходы + ЗП</div><div class="stat-value">${Math.round(totalOut)}</div></div>
+        <button type="button" class="stat-tile${reportOutOpen ? ' open' : ''}" id="reportOutTile" aria-expanded="${reportOutOpen}"><div class="stat-label">Расходы + ЗП</div><div class="stat-value">${Math.round(totalOut)}</div><span class="stat-more">${reportOutOpen ? 'скрыть ▴' : 'инкассация · ЗП · расходы ▾'}</span></button>
       </div>
+      <div id="reportOutBreakdown"${reportOutOpen ? '' : ' hidden'}>${reportOutBreakdownHtml(data)}</div>
       <div class="report-room-note">Комната отдыха: <b>${Math.round(totalRoom)} Br</b> (нал ${roomSplit[0]} · безнал ${roomSplit[1]} · ЕРИП ${roomSplit[2]}) за ${totalRoomCount} ${totalRoomCount % 10 === 1 && totalRoomCount % 100 !== 11 ? 'бронь' : (totalRoomCount % 10 >= 2 && totalRoomCount % 10 <= 4 && (totalRoomCount % 100 < 12 || totalRoomCount % 100 > 14)) ? 'брони' : 'броней'} со сверкой — уже включено в Нал / Безнал / ЕРИП выше.</div>
       <div style="text-align:right; margin-bottom:8px;"><button class="stats-toggle-table" id="reportToggleDaysBtn">Показать по дням</button></div>
       <div id="reportDaysTableWrap" hidden>
@@ -4240,6 +4308,19 @@
       <div id="actorPayBox">${actorRows ? '' : '<div class="stats-empty">Нет данных</div>'}</div>
     `;
     renderActorPay(data);
+
+    // 29.11.2026: нажатие на «Расходы + ЗП» — разбивка на инкассацию, ЗП и расходы
+    document.getElementById('reportOutTile').addEventListener('click', () => {
+      reportOutOpen = !reportOutOpen;
+      if (!reportOutOpen) reportOutFilter = '';
+      renderReport(reportLastData);
+    });
+    document.getElementById('reportOutBreakdown').addEventListener('click', (e) => {
+      const t = e.target.closest('[data-out-type]');
+      if (!t) return;
+      reportOutFilter = reportOutFilter === t.dataset.outType ? '' : t.dataset.outType;
+      document.getElementById('reportOutBreakdown').innerHTML = reportOutBreakdownHtml(reportLastData);
+    });
 
     const toggleBtn = document.getElementById('reportToggleDaysBtn');
     const daysWrap = document.getElementById('reportDaysTableWrap');
@@ -5537,6 +5618,7 @@
         html += `<div class="room-card tech" data-room-card="${escapeHtml(b.bookingId)}">
         <div class="room-card-top"><span class="room-time">${escapeHtml(b.startTime)}–${escapeHtml(b.endTime)}</span><span class="room-tech-tag">Техническая · ${b.sessions ? roomSessWord(Number(b.sessions)) : roomHoursWord(Number(b.hours) || 0)}</span></div>
         ${b.comment ? `<div class="room-meta">${escapeHtml(b.comment)}</div>` : '<div class="room-meta">Сеансы закрыты</div>'}
+        ${roomNotesHtml(b)}
         <div class="room-actions">
           <button type="button" class="btn-secondary room-move-btn" data-id="${escapeHtml(b.bookingId)}">Перенести</button>
           ${ROOM_CAN_CANCEL ? `<button type="button" class="btn-secondary room-cancel" data-date="${escapeHtml(b.dateISO)}" data-id="${escapeHtml(b.bookingId)}">Открыть сеансы (отменить)</button>` : ''}
@@ -5554,13 +5636,16 @@
         ${b.hostGameLabel ? `<span class="room-game">${escapeHtml(b.hostGameLabel)} — цену уточнить</span>` : ''}
         ${b.comment ? `<div class="room-meta">${escapeHtml(b.comment)}</div>` : ''}
         ${done && b.closeout.note ? `<div class="room-meta">Сверка: ${escapeHtml(b.closeout.note)}</div>` : ''}
+        ${roomNotesHtml(b)}
         <div class="room-sverka">${roomSverkaLine(b)}</div>
         <div class="room-actions">
+          <button type="button" class="btn-secondary room-note-btn" data-id="${escapeHtml(b.bookingId)}">${roomNoteOpen === b.bookingId ? 'Скрыть' : '💬 Комментарий'}</button>
           ${started || done ? `<button type="button" class="btn-secondary room-sverka-btn" data-id="${escapeHtml(b.bookingId)}">${done ? 'Изменить сверку' : 'Провести сверку'}</button>` : ''}
           ${done ? `<button type="button" class="btn-secondary room-reset" data-date="${escapeHtml(b.dateISO)}" data-id="${escapeHtml(b.bookingId)}">Сбросить сверку</button>` : ''}
           ${!done ? `<button type="button" class="btn-secondary room-move-btn" data-id="${escapeHtml(b.bookingId)}">Перенести</button>` : ''}
           ${ROOM_CAN_CANCEL && !started && !done ? `<button type="button" class="btn-secondary room-cancel" data-date="${escapeHtml(b.dateISO)}" data-id="${escapeHtml(b.bookingId)}">Отменить бронь</button>` : ''}
         </div>
+        ${roomNoteOpen === b.bookingId ? roomNoteFormHtml(b) : ''}
         ${roomOpenForm === b.bookingId ? roomFormHtml(b) : ''}
         ${roomMoveOpen === b.bookingId ? roomMoveHtml(b) : ''}
       </div>`;
@@ -5786,7 +5871,70 @@
     });
     fillStarts();
   }
+  // ---------- 29.11.2026: комментарии менеджеров к брони комнаты ----------
+  // Хранятся в брони (notes: [{ id, text, by, at }], api/_rooms.js), видны и в
+  // Персонале, и в админке. Комментарий гостя из формы брони (b.comment) — отдельно.
+  let roomNoteOpen = ''; // bookingId, у которого раскрыта форма комментария
+  const ROOM_NOTE_NAME_KEY = 'roomNoteBy';
+  function roomNoteWhen(iso){
+    const d = new Date(iso);
+    if (isNaN(d)) return '';
+    const p = new Date(d.getTime() + 3 * 3600 * 1000); // Минск = UTC+3
+    const two = n => String(n).padStart(2, '0');
+    return `${two(p.getUTCDate())}.${two(p.getUTCMonth() + 1)} ${two(p.getUTCHours())}:${two(p.getUTCMinutes())}`;
+  }
+  function roomNotesHtml(b){
+    const notes = Array.isArray(b.notes) ? b.notes : [];
+    if (!notes.length) return '';
+    return `<div class="room-notes">${notes.map(n => `<div class="room-note"><span class="room-note-meta">💬 ${escapeHtml(n.by || 'Без имени')} · ${escapeHtml(roomNoteWhen(n.at))}</span>${escapeHtml(n.text || '')}<button type="button" class="room-note-del" title="Удалить комментарий" data-date="${escapeHtml(b.dateISO)}" data-id="${escapeHtml(b.bookingId)}" data-note="${escapeHtml(n.id)}">✕</button></div>`).join('')}</div>`;
+  }
+  function roomNoteFormHtml(b){
+    let by = '';
+    try { by = localStorage.getItem(ROOM_NOTE_NAME_KEY) || localStorage.getItem('sverkaStaffName') || ''; } catch(e) {}
+    return `<div class="room-note-form" data-id="${escapeHtml(b.bookingId)}" data-date="${escapeHtml(b.dateISO)}">
+      <textarea class="rn-text" maxlength="500" placeholder="Например: гости попросили торт к 19:00, перезвонить завтра"></textarea>
+      <input class="rn-by" maxlength="60" placeholder="Ваше имя" value="${escapeHtml(by)}">
+      <div class="rn-row"><button type="button" class="btn rn-save">Добавить</button><button type="button" class="btn-secondary rn-cancel">Отмена</button></div>
+      <div class="modal-msg rn-msg"></div>
+    </div>`;
+  }
+  async function roomNoteSave(form){
+    const msg = form.querySelector('.rn-msg');
+    const text = form.querySelector('.rn-text').value.trim();
+    const by = form.querySelector('.rn-by').value.trim();
+    if (!text){ msg.textContent = 'Напишите текст комментария.'; msg.className = 'modal-msg rn-msg err'; form.querySelector('.rn-text').focus(); return; }
+    if (!by){ msg.textContent = 'Впишите своё имя.'; msg.className = 'modal-msg rn-msg err'; form.querySelector('.rn-by').focus(); return; }
+    const btn = form.querySelector('.rn-save'); btn.disabled = true;
+    try{
+      const res = await fetch('/api/admin/bookings', { method:'POST', headers: authHeaders(),
+        body: JSON.stringify({ action:'addRoomNote', dateISO: form.dataset.date, bookingId: form.dataset.id, text, by }) });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok){ msg.textContent = out.error || 'Не удалось сохранить комментарий.'; msg.className = 'modal-msg rn-msg err'; btn.disabled = false; return; }
+      try { localStorage.setItem(ROOM_NOTE_NAME_KEY, by); } catch(e) {}
+      roomBookingsData = out.roomBookings || roomBookingsData;
+      roomNoteOpen = '';
+      roomBookingsMsg.textContent = 'Комментарий добавлен.'; roomBookingsMsg.className = 'modal-msg ok';
+      renderRoomBookings();
+    } catch(err){ msg.textContent = 'Ошибка сети. Попробуйте ещё раз.'; msg.className = 'modal-msg rn-msg err'; btn.disabled = false; }
+  }
+  // true — клик обработан здесь
+  function roomNoteClick(e){
+    const nb = e.target.closest('.room-note-btn');
+    if (nb){ roomNoteOpen = roomNoteOpen === nb.dataset.id ? '' : nb.dataset.id; renderRoomBookings();
+      if (roomNoteOpen){ const t = roomBookingsList.querySelector('.room-note-form .rn-text'); if (t) t.focus(); }
+      return true; }
+    if (e.target.closest('.rn-cancel')){ roomNoteOpen = ''; renderRoomBookings(); return true; }
+    const sv = e.target.closest('.rn-save');
+    if (sv){ roomNoteSave(sv.closest('.room-note-form')); return true; }
+    const del = e.target.closest('.room-note-del');
+    if (del){
+      armOrRun(del, 'Удалить?', () => roomPost({ action:'deleteRoomNote', dateISO: del.dataset.date, bookingId: del.dataset.id, noteId: del.dataset.note }, 'Комментарий удалён.', del));
+      return true;
+    }
+    return false;
+  }
   roomBookingsList.addEventListener('click', (e) => {
+    if (roomNoteClick(e)) return;
     const mv = e.target.closest('.room-move-btn');
     if (mv){ roomMoveOpen = roomMoveOpen === mv.dataset.id ? '' : mv.dataset.id; roomOpenForm = ''; renderRoomBookings(); return; }
     const sv = e.target.closest('.room-sverka-btn');

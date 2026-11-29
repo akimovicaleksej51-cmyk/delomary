@@ -180,7 +180,7 @@ export default async function handler(req, res) {
 
   const byDay = {};
   dates.forEach((iso) => {
-    byDay[iso] = { dateISO: iso, bookings: 0, cash: 0, card: 0, erip: 0, expenses: 0, payroll: 0, room: 0, roomCount: 0, roomCash: 0, roomCard: 0, roomErip: 0 };
+    byDay[iso] = { dateISO: iso, bookings: 0, cash: 0, card: 0, erip: 0, expenses: 0, payroll: 0, salary: 0, incasso: 0, room: 0, roomCount: 0, roomCash: 0, roomCard: 0, roomErip: 0 };
   });
 
   const channelTotals = {};
@@ -336,6 +336,7 @@ export default async function handler(req, res) {
     });
   });
 
+  const monthCashouts = []; // 29.11.2026: каждая запись расходов/ЗП/инкассаций месяца — для разбивки
   (cashoutResults || []).forEach((entry, i) => {
     const raw = entry && entry.result;
     if (!raw) return;
@@ -345,8 +346,19 @@ export default async function handler(req, res) {
         arr.forEach((c) => {
           const day = byDay[dates[i]];
           if (!day) return;
-          if (c.kind === 'payroll') day.payroll += toAmount(c.amount);
-          else day.expenses += toAmount(c.amount);
+          const amt = toAmount(c.amount);
+          // 29.11.2026: payroll = ЗП или инкассация — для плитки «Расходы + ЗП»
+          // делим их, по тому же правилу, что и Касса (cashKindLabel в admin.html):
+          // ЗП — если выплата привязана к человеку или подписана «ЗП…», иначе инкассация.
+          let type = 'expense';
+          if (c.kind === 'payroll') {
+            day.payroll += amt;
+            type = (c.actor || /^\s*(зп|з\/п|зарплат)/i.test(c.label || '')) ? 'salary' : 'incasso';
+            day[type] += amt;
+          } else {
+            day.expenses += amt;
+          }
+          monthCashouts.push({ dateISO: dates[i], type, amount: amt, label: c.label || '', actor: c.actor || '', createdAt: c.createdAt || '' });
         });
       }
     } catch {
@@ -414,6 +426,7 @@ export default async function handler(req, res) {
     channels: channelTotals,
     actors: actorTotals,
     technicalCount,
+    cashouts: monthCashouts, // 29.11.2026: для разбивки «Расходы + ЗП» (инкассация / ЗП / расходы)
     ...(String((req.query && req.query.actorDetails) || '') === '1' ? { actorGames, actorPayouts: payoutsOut, unlinkedPayroll, roomPayPerSession: ROOM_PAY_PER_SESSION } : {}),
     ...(wantDetailed ? { bookings: detailedRows, roomBookings: roomRows } : {}),
   });

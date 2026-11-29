@@ -830,3 +830,43 @@ export async function cancelRoomCloseout(dateISO, bookingId) {
     return rec;
   });
 }
+
+// ---------- 29.11.2026: комментарии менеджеров к брони комнаты ----------
+// Хранятся прямо в записи брони (на каждом её часе, как сверка):
+//   notes: [{ id, text, by, at }]   — в порядке добавления
+// Отдельно от `comment` (это комментарий гостя из формы брони — его не трогаем).
+// При переносе брони комментарии переезжают вместе с ней (record = { ...old }).
+export const ROOM_NOTE_MAX_LEN = 500;
+const ROOM_NOTES_MAX = 50;
+
+export async function addRoomNote(dateISO, bookingId, { text, by } = {}) {
+  const t = clean(text, ROOM_NOTE_MAX_LEN);
+  if (!t) return { ok: false, status: 400, error: 'Напишите текст комментария.' };
+  const note = {
+    id: `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    text: t,
+    by: clean(by, 60),
+    at: new Date().toISOString(),
+  };
+  const updated = await rewriteRoomBooking(dateISO, bookingId, (rec) => {
+    const notes = Array.isArray(rec.notes) ? rec.notes.slice() : [];
+    notes.push(note);
+    rec.notes = notes.slice(-ROOM_NOTES_MAX);
+    return rec;
+  });
+  if (!updated) return { ok: false, status: 404, error: 'Бронь комнаты не найдена — возможно, её отменили или перенесли.' };
+  return { ok: true, booking: updated, note };
+}
+
+export async function deleteRoomNote(dateISO, bookingId, noteId) {
+  if (typeof noteId !== 'string' || !noteId) return { ok: false, status: 400, error: 'Некорректный запрос.' };
+  let found = false;
+  const updated = await rewriteRoomBooking(dateISO, bookingId, (rec) => {
+    const notes = Array.isArray(rec.notes) ? rec.notes : [];
+    rec.notes = notes.filter((n) => { if (n && n.id === noteId) { found = true; return false; } return true; });
+    return rec;
+  });
+  if (!updated) return { ok: false, status: 404, error: 'Бронь комнаты не найдена — возможно, её отменили или перенесли.' };
+  if (!found) return { ok: false, status: 404, error: 'Комментарий уже удалён.' };
+  return { ok: true, booking: updated };
+}
