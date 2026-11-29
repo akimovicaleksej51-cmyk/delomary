@@ -2132,7 +2132,7 @@
     const n = Number(r.sessions || r.hours) || 0;
     const sub = [r.phone, r.channel ? `Источник: ${r.channel}` : '', r.hostGameLabel ? `${r.hostGameLabel} — цену уточнить` : '', r.comment,
       // 29.11.2026: последний комментарий менеджера (+ сколько их всего)
-      Array.isArray(r.notes) && r.notes.length ? `💬 ${r.notes[r.notes.length - 1].text}${r.notes.length > 1 ? ` (+${r.notes.length - 1})` : ''}` : ''].filter(Boolean).join(' · ');
+      Array.isArray(r.notes) && r.notes.length ? `Комментарий: ${r.notes[r.notes.length - 1].text}${r.notes.length > 1 ? ` (+${r.notes.length - 1})` : ''}` : ''].filter(Boolean).join(' · ');
     const price = Number(r.price);
     return `
             <div class="booking-row room-row has-src" data-room-id="${escapeHtml(r.bookingId)}" data-room-date="${escapeHtml(r.dateISO)}">
@@ -5727,7 +5727,7 @@
         ${roomNotesHtml(b)}
         <div class="room-sverka">${roomSverkaLine(b)}</div>
         <div class="room-actions">
-          <button type="button" class="btn-secondary room-note-btn" data-id="${escapeHtml(b.bookingId)}">${roomNoteOpen === b.bookingId ? 'Скрыть' : '💬 Комментарий'}</button>
+          <button type="button" class="btn-secondary room-note-btn" data-id="${escapeHtml(b.bookingId)}">${roomNoteOpen === b.bookingId ? 'Скрыть' : 'Комментарий'}</button>
           ${started || done ? `<button type="button" class="btn-secondary room-sverka-btn" data-id="${escapeHtml(b.bookingId)}">${done ? 'Изменить сверку' : 'Провести сверку'}</button>` : ''}
           ${done ? `<button type="button" class="btn-secondary room-reset" data-date="${escapeHtml(b.dateISO)}" data-id="${escapeHtml(b.bookingId)}">Сбросить сверку</button>` : ''}
           ${!done ? `<button type="button" class="btn-secondary room-move-btn" data-id="${escapeHtml(b.bookingId)}">Перенести</button>` : ''}
@@ -5974,7 +5974,7 @@
   function roomNotesHtml(b){
     const notes = Array.isArray(b.notes) ? b.notes : [];
     if (!notes.length) return '';
-    return `<div class="room-notes">${notes.map(n => `<div class="room-note"><span class="room-note-meta">💬 ${escapeHtml(n.by || 'Без имени')} · ${escapeHtml(roomNoteWhen(n.at))}</span>${escapeHtml(n.text || '')}<button type="button" class="room-note-del" title="Удалить комментарий" data-date="${escapeHtml(b.dateISO)}" data-id="${escapeHtml(b.bookingId)}" data-note="${escapeHtml(n.id)}">✕</button></div>`).join('')}</div>`;
+    return `<div class="room-notes">${notes.map(n => `<div class="room-note"><span class="room-note-meta">${escapeHtml(n.by || 'Без имени')} · ${escapeHtml(roomNoteWhen(n.at))}</span>${escapeHtml(n.text || '')}<button type="button" class="room-note-del" title="Удалить комментарий" data-date="${escapeHtml(b.dateISO)}" data-id="${escapeHtml(b.bookingId)}" data-note="${escapeHtml(n.id)}">✕</button></div>`).join('')}</div>`;
   }
   function roomNoteFormHtml(b){
     let by = '';
@@ -6436,7 +6436,7 @@
         (ends.length > 1 ? ends.slice(0, -1).reverse().map(e => `<div class="shift-end-row" style="opacity:.7;">раньше: ${shiftEndRowHtml(e)}</div>`).join('') : '')
       : '<div class="shift-end-row">Смена ещё не закрыта — её закрывает персонал в своей панели.</div>';
     const btn = document.getElementById('shiftEndOpen');
-    if (btn) btn.textContent = last ? 'Пересчитать заново' : '🔒 Закрыть смену';
+    if (btn) btn.textContent = last ? 'Пересчитать заново' : 'Закрыть смену';
   }
 
   function renderShiftBlock(state){
