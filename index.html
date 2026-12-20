@@ -2553,8 +2553,8 @@
   // ---- 18.11.2026: «Комната отдыха после игры» ----
   // После брони квеста показываем ближайший свободный сеанс комнаты, который
   // начинается не раньше конца игры (игра — 1 час), и сразу цену. Сетка и
-  // цены — как в api/_rooms.js (сетку и занятость отдаёт сервер, тариф и
-  // доплата за перерывы — здесь, как в loonyroom.html).
+  // цены — как в api/_rooms.js (сетку и занятость отдаёт сервер, тариф —
+  // здесь, как в loonyroom.html). 20.12.2026: доплата за перерывы отменена.
   const ROOM_OFFER_RATE_WD = 70, ROOM_OFFER_RATE_WE = 90, QUEST_GAME_MIN = 60;
   function roHide(){ const el = document.getElementById('roomOffer'); if (el){ el.hidden = true; el.innerHTML = ''; } }
   function hideRoomOffer(){ roHide(); }
@@ -2581,11 +2581,7 @@
         let n = 0; for (let k = idx; k < starts.length && roMin(starts[k]) + SES <= limit; k++) n++;
         return n;
       };
-      const price = (t, n) => {
-        const gap = n > 1 ? Math.max(0, endOf(t, n) - roMin(t) - n * SES) : 0;
-        const full = Math.floor(gap / 60), rem = gap % 60;
-        return rate * n + full * rate + (rem >= 40 ? (weekend ? 50 : rate) : rem >= 30 ? Math.round(rate / 2) : 0);
-      };
+      const price = (t, n) => rate * n;
       const gameEnd = roMin(gameTime) + QUEST_GAME_MIN;
       // первый сеанс комнаты не раньше конца игры и не позже чем через 1,5 часа после неё
       const start = starts.find((t) => roMin(t) >= gameEnd && roMin(t) - gameEnd <= 90 && maxAt(t) > 0);
@@ -3003,5 +2999,7 @@
 </script>
 <script defer src="/_vercel/speed-insights/script.js"></script>
 
+<!-- 20.12.2026: новогоднее оформление (снег, гирлянда, снежные шапки). Само выключится после 15.01.2027; чтобы убрать раньше — удалите эту строку. -->
+<script src="/assets/newyear.js" defer></script>
 </body>
 </html>

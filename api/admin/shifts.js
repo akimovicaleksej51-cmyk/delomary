@@ -58,6 +58,28 @@
 import { kv } from '../_kv.js';
 import { getShiftsForDate, saveShiftsForDate, getActorsMap, SHIFT_SLOTS, scheduleReminder, cancelReminder, resolveActorUsernamesForSlotSync } from '../_reminders.js';
 import { getActorNames, setActorName, cleanUsername } from '../_names.js';
+
+// ── 20.12.2026: СМЕНЫ КОМНАТЫ (Loony Room) ──────────────────────────────────
+// Отдельно от смен квеста — те управляют напоминаниями и сверками актёров, а
+// эти просто показывают, кто работает в комнате. Два фиксированных места в
+// день, как у квеста:
+//   roomshifts:<ISO date>  STRING, JSON { 'room-1': { start, end, actorUsername }, 'room-2': … }
+// Люди — те же, что в списке сотрудников (ник Telegram → имя).
+export const ROOM_SHIFT_SLOTS = ['room-1', 'room-2'];
+const ROOM_SHIFTS_TTL_SECONDS = 60 * 60 * 24 * 120;
+async function getRoomShiftsForDate(dateISO) {
+  const raw = await kv('get', `roomshifts:${dateISO}`);
+  if (!raw) return {};
+  try {
+    const obj = JSON.parse(raw);
+    return obj && typeof obj === 'object' && !Array.isArray(obj) ? obj : {};
+  } catch { return {}; }
+}
+async function saveRoomShiftsForDate(dateISO, map) {
+  const key = `roomshifts:${dateISO}`;
+  if (!Object.keys(map).length) { await kv('del', key); return; }
+  await kv('set', key, JSON.stringify(map), 'EX', ROOM_SHIFTS_TTL_SECONDS);
+}
 import { runCloseoutForSlot, cancelCloseoutForSlot, scheduleGameCloseout, cancelGameCloseout } from '../_closeout.js';
 import { getClientIp, checkRateLimit, recordFailedAttempt, clearAttempts, retryAfterMinutesLabel, safeEqual } from '../_ratelimit.js';
 import { todayISO, businessDateTime } from '../_time.js';
@@ -175,8 +197,11 @@ export default async function handler(req, res) {
     }
 
     const shiftsByDate = {};
+    const roomShiftsByDate = {};
     await Promise.all(dates.map(async (iso) => {
-      shiftsByDate[iso] = await getShiftsForDate(iso);
+      const [q, r] = await Promise.all([getShiftsForDate(iso), getRoomShiftsForDate(iso)]);
+      shiftsByDate[iso] = q;
+      roomShiftsByDate[iso] = r;
     }));
 
     const [actorsRaw, names] = await Promise.all([getActorsMap(), getActorNames()]);
@@ -190,7 +215,7 @@ export default async function handler(req, res) {
       if (!actors[username]) actors[username] = { displayName: name, name, tgName: '', registered: false };
     });
 
-    return res.status(200).json({ shifts: shiftsByDate, actors });
+    return res.status(200).json({ shifts: shiftsByDate, roomShifts: roomShiftsByDate, actors });
   }
 
   if (req.method === 'POST') {
@@ -199,6 +224,27 @@ export default async function handler(req, res) {
       try { body = JSON.parse(body); } catch { body = {}; }
     }
     body = body || {};
+
+    // 20.12.2026: смена комнаты — { action:'setRoomSlot', dateISO, slot:'room-1'|'room-2', start, end, actorUsername }
+    // Все три поля пустые — убрать смену; человек необязателен (свободная смена).
+    if (body.action === 'setRoomSlot') {
+      const cleanDateISO = isValidDateISO(body.dateISO) ? body.dateISO : '';
+      const slot = typeof body.slot === 'string' ? body.slot : '';
+      if (!cleanDateISO || !ROOM_SHIFT_SLOTS.includes(slot)) return res.status(400).json({ error: 'Некорректная дата или смена.' });
+      const start = isValidHHMM(body.start) ? body.start : '';
+      const end = isValidHHMM(body.end) ? body.end : '';
+      const who = typeof body.actorUsername === 'string' ? body.actorUsername.trim().replace(/^@/, '').toLowerCase().slice(0, 40) : '';
+      const map = await getRoomShiftsForDate(cleanDateISO);
+      if (!start && !end && !who) {
+        delete map[slot];
+      } else {
+        if (!start || !end) return res.status(400).json({ error: 'Укажите время начала и конца — или очистите все поля, чтобы убрать смену.' });
+        if (end <= start) return res.status(400).json({ error: 'Время окончания должно быть позже начала.' });
+        map[slot] = { start, end, actorUsername: who };
+      }
+      await saveRoomShiftsForDate(cleanDateISO, map);
+      return res.status(200).json({ ok: true, roomShifts: map });
+    }
 
     if (body.action === 'setSlot') {
       const cleanDateISO = isValidDateISO(body.dateISO) ? body.dateISO : '';

@@ -86,7 +86,12 @@ export function roomGapMinutes(startTime, sessions, dateISO = '') {
   const total = roomMin(endTimeFor(startTime, n, dateISO)) - roomMin(startTime);
   return Math.max(0, total - n * ROOM_SESSION_MINUTES);
 }
+// 20.12.2026: доплата за перерывы ОТМЕНЕНА (решение владельца) — цена снова
+// просто «сеансы × тариф», как до 18.11.2026. Функция оставлена и всегда
+// возвращает 0, чтобы старые вызовы и поле gapExtra в брони не сломались.
+export const ROOM_GAP_EXTRA_ENABLED = false;
 export function roomGapExtraFor(dateISO, gapMinutes) {
+  if (!ROOM_GAP_EXTRA_ENABLED) return 0;
   const rate = roomRateFor(dateISO);
   const full = Math.floor(gapMinutes / 60), rem = gapMinutes % 60;
   let part = 0;
@@ -94,7 +99,7 @@ export function roomGapExtraFor(dateISO, gapMinutes) {
   else if (rem >= 30) part = Math.round(rate / 2);
   return full * rate + part;
 }
-// Полная цена брони по тарифу: сеансы + доплата за перерывы между ними.
+// Полная цена брони по тарифу: сеансы × тариф (доплата за перерывы отменена 20.12.2026).
 export function roomPriceFor(dateISO, startTime, sessions) {
   const n = Number(sessions) || 0;
   const extra = roomGapExtraFor(dateISO, roomGapMinutes(startTime, n, dateISO));
@@ -869,4 +874,84 @@ export async function deleteRoomNote(dateISO, bookingId, noteId) {
   if (!updated) return { ok: false, status: 404, error: 'Бронь комнаты не найдена — возможно, её отменили или перенесли.' };
   if (!found) return { ok: false, status: 404, error: 'Комментарий уже удалён.' };
   return { ok: true, booking: updated };
+}
+
+// ---------- 20.12.2026: время ОКОНЧАНИЯ брони комнаты вручную ----------
+// Менеджер может поменять, до скольки занята комната (гости задержались или
+// ушли раньше). Меняется только конец: начало, число сеансов и цена прежние.
+// Занятость пересчитывается по новому концу (+ уборка), поэтому сначала
+// проверяем, что новый конец не наезжает на следующую бронь.
+// Запись: endTime — новый конец; endTimeEdit — { from: исходный конец (по
+// сетке), at, by }. При переносе брони конец снова считается по сетке.
+// Возвращает { ok:true, record, oldEnd } или { ok:false, status, error }.
+export function roomCellsRange(startTime, endTime) {
+  const s = roomMin(startTime), e = roomMin(endTime) + ROOM_CLEANUP_MINUTES;
+  const out = [];
+  for (let m = s; m < e; m += 10) out.push(roomTime(m));
+  return out;
+}
+export async function setRoomEndTime(dateISO, bookingId, endTime, by = '') {
+  if (!isRealCalendarDate(dateISO) || typeof bookingId !== 'string' || !bookingId) return { ok: false, status: 400, error: 'Некорректный запрос.' };
+  const end = typeof endTime === 'string' ? endTime.trim() : '';
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(end)) return { ok: false, status: 400, error: 'Укажите время в формате ЧЧ:ММ (не позже 23:59).' };
+  const key = roomKey(dateISO);
+  const raw = await kv('hgetall', key);
+  if (!Array.isArray(raw)) return { ok: false, status: 503, error: 'База данных не отвечает — попробуйте ещё раз.' };
+  const oldFields = [];
+  let old = null, oldValue = '';
+  const others = [];
+  for (let i = 0; i < raw.length - 1; i += 2) {
+    try {
+      const rec = JSON.parse(raw[i + 1]);
+      if (rec && rec.bookingId === bookingId) { oldFields.push(raw[i]); if (!old) { old = rec; oldValue = raw[i + 1]; } }
+      else if (rec) others.push(rec);
+    } catch { /* skip */ }
+  }
+  if (!old) return { ok: false, status: 404, error: 'Бронь не найдена — возможно, её отменили или перенесли.' };
+  const s = roomMin(old.startTime), e = roomMin(end);
+  if (!(e > s)) return { ok: false, status: 400, error: `Время окончания должно быть позже начала (${old.startTime}).` };
+  if (end === old.endTime) return { ok: false, status: 400, error: 'Это время уже стоит.' };
+  const seen = new Set();
+  const busy = roomBusyIntervals(others.filter((r) => r.bookingId && !seen.has(r.bookingId) && seen.add(r.bookingId)));
+  const clash = busy.find(([bs, be]) => s < be && e + ROOM_CLEANUP_MINUTES > bs);
+  if (clash) {
+    return { ok: false, status: 409, error: `Не помещается: следующая бронь начинается в ${roomTime(clash[0])}, а после этой нужно ${ROOM_CLEANUP_MINUTES} минут на уборку.` };
+  }
+  const record = {
+    ...old,
+    endTime: end,
+    times: roomCellsRange(old.startTime, end),
+    endTimeEdit: {
+      from: (old.endTimeEdit && old.endTimeEdit.from) || old.endTime,
+      at: new Date().toISOString(),
+      by: clean(by, 60),
+    },
+  };
+  if (record.endTimeEdit.from === end) delete record.endTimeEdit; // вернули как было по сетке
+  const value = JSON.stringify(record);
+  await kv('hdel', key, ...oldFields);
+  const grabbed = [];
+  for (const t of record.times) {
+    // eslint-disable-next-line no-await-in-loop
+    const added = await kv('hsetnx', key, t, value);
+    if (added === 1) { grabbed.push(t); continue; }
+    if (grabbed.length) await kv('hdel', key, ...grabbed);
+    const args = []; oldFields.forEach((f) => { args.push(f, oldValue); });
+    await kv('hset', key, ...args);
+    return added === 0
+      ? { ok: false, status: 409, error: 'Это время уже занято другой бронью.' }
+      : { ok: false, status: 503, error: 'База данных не отвечает — попробуйте ещё раз.' };
+  }
+  await kv('expire', key, ROOM_TTL_SECONDS);
+  return { ok: true, record, oldEnd: old.endTime };
+}
+export function roomEndTimeTelegramText(record, oldEnd) {
+  const fields = [
+    `Дата: <b>${escapeTgHtml(formatDateRu(record.dateISO))}</b>`,
+    `Было: <b>${escapeTgHtml(record.startTime)}–${escapeTgHtml(oldEnd)}</b>`,
+    `Стало: <b>${escapeTgHtml(record.startTime)}–${escapeTgHtml(record.endTime)}</b>`,
+    record.name && !record.technical ? `Имя: ${escapeTgHtml(record.name)}` : null,
+    record.endTimeEdit && record.endTimeEdit.by ? `Изменил(а): ${escapeTgHtml(record.endTimeEdit.by)}` : null,
+  ].filter((l) => l !== null).join('\n');
+  return `${'Время окончания брони Loony Room изменено'.toUpperCase()}\n\n${fields}`;
 }

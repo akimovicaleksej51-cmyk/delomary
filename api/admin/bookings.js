@@ -108,7 +108,7 @@ import { scheduleGameCloseout, cancelGameCloseout, stripCloseoutFields, setManua
 import { toAmount, addRoomPayouts, roomPaidSessions, ROOM_PAY_PER_SESSION, getShiftStart, shiftDateISO } from '../_finance.js';
 import { businessToday, businessDateTime, todayISO as businessTodayISO } from '../_time.js';
 import { escapeTgHtml, dateTimeBlock, formatDateRu, urgencyLead, tgPhoneLine } from '../_telegram.js';
-import { listRoomBookings, cancelRoomBooking, roomCancelTelegramText, validateRoomRequest, reserveRoomHours, roomBookingTelegramText, setRoomCloseout, setRoomCallStatus, ROOM_CALL_STATUSES, cancelRoomCloseout, uniqueRoomRecords, roomSourceOf, ROOM_SOURCES, rescheduleRoomBooking, roomRescheduleTelegramText, addRoomNote, deleteRoomNote } from '../_rooms.js';
+import { listRoomBookings, cancelRoomBooking, roomCancelTelegramText, validateRoomRequest, reserveRoomHours, roomBookingTelegramText, setRoomCloseout, setRoomCallStatus, ROOM_CALL_STATUSES, cancelRoomCloseout, uniqueRoomRecords, roomSourceOf, ROOM_SOURCES, rescheduleRoomBooking, roomRescheduleTelegramText, addRoomNote, deleteRoomNote, sendRoomTelegram, setRoomEndTime, roomEndTimeTelegramText } from '../_rooms.js';
 
 // Was 3 (just enough buffer for very recent ACTIVE bookings) until
 // 22.09.2026 — with the new "Проведённые" tab (see admin.html/staff.html),
@@ -538,6 +538,18 @@ export default async function handler(req, res) {
     // 29.11.2026: комментарии менеджеров к брони комнаты (и в Персонале, и в админке).
     //   { action:'addRoomNote', dateISO, bookingId, text, by }
     //   { action:'deleteRoomNote', dateISO, bookingId, noteId }
+    // 20.12.2026: время окончания брони комнаты вручную
+    //   { action:'setRoomEndTime', dateISO, bookingId, endTime, by }
+    if (action === 'setRoomEndTime') {
+      const dateISO = isValidDateISO(body.dateISO) ? body.dateISO : '';
+      const bookingId = typeof body.bookingId === 'string' ? body.bookingId : '';
+      if (!dateISO || !bookingId) return res.status(400).json({ error: 'Некорректный запрос.' });
+      const out = await setRoomEndTime(dateISO, bookingId, body.endTime, typeof body.by === 'string' ? body.by : '');
+      if (!out.ok) return res.status(out.status || 500).json({ error: out.error });
+      try { await sendRoomTelegram(roomEndTimeTelegramText(out.record, out.oldEnd)); } catch { /* уведомление не обязательно */ }
+      const roomBookings = await listRoomBookings();
+      return res.status(200).json({ ok: true, booking: out.record, roomBookings });
+    }
     if (action === 'addRoomNote' || action === 'deleteRoomNote') {
       const dateISO = isValidDateISO(body.dateISO) ? body.dateISO : '';
       const bookingId = typeof body.bookingId === 'string' ? body.bookingId : '';

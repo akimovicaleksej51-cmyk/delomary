@@ -447,6 +447,8 @@
   }
   .shift-view-role.role-actor{background:rgba(91,155,213,.18); color:var(--info-bright);}
   .shift-view-role.role-actress{background:rgba(245,197,24,.16); color:var(--ochre-bright);}
+  .shift-view-role.role-room{background:rgba(155,120,230,.18); color:#b89cf0;}
+  .shift-view-sub{font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:8px 0 2px; font-weight:800;}
   .shift-view-name{flex:1; font-weight:700; color:var(--paper); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .shift-view-name.empty{color:var(--muted); font-weight:400; font-style:italic;}
   .shift-view-time{color:var(--muted); font-size:13px; flex:0 0 auto;}
@@ -489,6 +491,30 @@
   .room-badge.bad{background:rgba(229,72,77,.15); color:var(--danger-bright);}
   .room-meta-inline{color:var(--muted); font-size:13px;}
   .room-actions{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;}
+  /* 20.12.2026: календарь комнаты (вкладка «Комната» в календаре) */
+  .cal-kind-tabs{margin:0 0 14px;}
+  .day .room-cnt{display:block; font-size:10px; line-height:1; margin-top:2px; font-weight:800; color:#b89cf0;}
+  .room-cal-list{display:flex; flex-direction:column; gap:8px; margin-top:14px;}
+  .room-cal-item{all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:10px; border:1px solid #2e2e2e; background:var(--black-3, #1a1a1a);}
+  .room-cal-item:hover{border-color:#b89cf0;}
+  .room-cal-item.tech{opacity:.85;}
+  .room-cal-time{font-family:var(--display); font-size:17px; color:var(--paper); white-space:nowrap;}
+  .room-cal-time .room-end{font-size:14px;}
+  .room-cal-who{flex:1; min-width:0; font-size:13.5px; line-height:1.35;}
+  .room-cal-who small{display:block; color:var(--muted); font-size:12px;}
+  .room-cal-price{font-weight:800; color:var(--ochre-bright, #e8c35a); white-space:nowrap;}
+  .room-cal-shifts{font-size:13px; color:var(--muted); margin:0 0 12px; line-height:1.5;}
+  .room-cal-shifts b{color:var(--paper);}
+  /* 20.12.2026: время окончания брони комнаты — выделено, можно поменять */
+  .row-room-end{display:block !important; width:max-content; font-family:var(--sans); font-size:12px !important; font-weight:800; color:var(--ochre-bright, #e8c35a) !important; background:rgba(232,195,90,.12); border:1px solid rgba(232,195,90,.4); border-radius:6px; padding:1px 6px; margin-top:4px !important; white-space:nowrap;}
+  .row-room-end.edited{border-style:dashed;}
+  .room-end{color:var(--ochre-bright, #e8c35a); background:rgba(232,195,90,.12); border:1px solid rgba(232,195,90,.45); border-radius:8px; padding:0 8px; margin-left:2px;}
+  .room-end.edited{border-style:dashed;}
+  .room-end-note{display:block; font-size:11.5px; color:var(--muted); margin-top:2px;}
+  .room-end-form{margin-top:10px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:10px; border:1px solid #2e2e2e; border-radius:10px; background:var(--black-2, #141414);}
+  .room-end-form label{font-size:12.5px; color:var(--muted); flex:1 1 100%;}
+  .room-end-form input{padding:9px 10px; border-radius:8px; border:1px solid #333; background:var(--black-3, #1a1a1a); color:var(--paper); font-size:16px; font-family:var(--sans); flex:0 0 120px;}
+  .room-end-form .re-msg{flex:1 1 100%;}
   /* 29.11.2026: комментарии менеджеров к брони комнаты */
   .room-notes{margin-top:8px; display:flex; flex-direction:column; gap:6px;}
   .room-note{background:#1b1b1b; border:1px solid #2a2a2a; border-left:3px solid var(--ochre-bright, #e8c35a); border-radius:8px; padding:7px 30px 7px 10px; position:relative; font-size:13px; line-height:1.45; white-space:pre-wrap; word-break:break-word;}
@@ -715,6 +741,11 @@
   <div class="modal-box">
     <button class="modal-close-x" data-close="overview">✕</button>
     <h2>Календарь на месяц</h2>
+    <!-- 20.12.2026: второй раздел календаря — комната отдыха -->
+    <div class="room-tabs cal-kind-tabs">
+      <button type="button" class="room-tab active" data-cal-kind="quest">Квест</button>
+      <button type="button" class="room-tab" data-cal-kind="room">Комната</button>
+    </div>
     <div class="cal-head">
       <button type="button" class="cal-nav" id="overviewCalPrev" aria-label="Предыдущий месяц">‹</button>
       <span class="cal-month" id="overviewCalMonthLabel"></span>
@@ -735,6 +766,17 @@
       </div>
       <div class="slot-grid" id="overviewSlotGrid"></div>
       <div class="day-status" id="overviewSlotDetail" style="display:none;"></div>
+    </div>
+    <div id="roomCalDayPanel" style="display:none;">
+      <div class="overview-day-heading" id="roomCalDayHeading"></div>
+      <div class="room-cal-shifts" id="roomCalShifts"></div>
+      <div class="cal-legend" style="margin-top:0; padding-top:0; border-top:none; margin-bottom:12px;">
+        <div class="cal-legend-item"><span class="cal-legend-swatch busy"></span>Гости</div>
+        <div class="cal-legend-item"><span class="cal-legend-swatch closed"></span>Техническая</div>
+        <div class="cal-legend-item"><span class="cal-legend-swatch open"></span>Свободно</div>
+      </div>
+      <div class="slot-grid" id="roomCalSlotGrid"></div>
+      <div class="room-cal-list" id="roomCalList"></div>
     </div>
   </div>
 </div>
@@ -1473,7 +1515,7 @@
     if (r.technical){
       return `
             <div class="booking-row room-row room-tech" data-room-id="${escapeHtml(r.bookingId)}" data-room-date="${escapeHtml(r.dateISO)}">
-              <div class="row-time">${escapeHtml(r.startTime)}<small class="row-room-end">до ${escapeHtml(r.endTime || '')}</small></div>
+              <div class="row-time">${escapeHtml(r.startTime)}<small class="row-room-end${r.endTimeEdit ? ' edited' : ''}">до ${escapeHtml(r.endTime || '')}</small></div>
               <div class="row-type technical">Комната · тех.</div>
               <div class="row-main">
                 <div class="row-name">Техническая бронь комнаты</div>
@@ -1503,7 +1545,7 @@
               ${sverkaBadge}
               ${callBadge}
               <span class="row-src ${st.c}" title="Источник брони: ${escapeHtml(st.full)}">${escapeHtml(st.t)}</span>
-              <div class="row-time">${escapeHtml(r.startTime)}<small class="row-room-end">до ${escapeHtml(r.endTime || '')}</small></div>
+              <div class="row-time">${escapeHtml(r.startTime)}<small class="row-room-end${r.endTimeEdit ? ' edited' : ''}">до ${escapeHtml(r.endTime || '')}</small></div>
               <div class="row-type room">Комната</div>
               <div class="row-main">
                 <div class="row-name">${escapeHtml(r.name || 'Без имени')}${n ? ` · ${escapeHtml(roomListSessions(n))}` : ''}</div>
@@ -2363,6 +2405,7 @@
   }
 
   function renderOverviewCalendar(){
+    if (overviewKind === 'room') return renderRoomCalendar();
     overviewCalGrid.innerHTML = '';
     overviewCalMonthLabel.textContent = MONTH_NAMES_NOM[overviewViewMonth] + ' ' + overviewViewYear;
 
@@ -2489,12 +2532,105 @@
     overviewDayPanel.style.display = 'block';
   }
 
+  // ---------- 20.12.2026: календарь КОМНАТЫ (вкладка в «Календаре») ----------
+  // Те же месяц и сетка дней, но по броням комнаты (mainRoomRows — грузятся
+  // вместе с общим списком). День: сеансы по сетке (занято/техничка/свободно),
+  // список броней (нажать — открыть карточку) и кто в смене комнаты.
+  let overviewKind = 'quest';
+  const CAL_ROOM_STARTS = ['10:30', '12:00', '13:30', '15:00', '16:30', '18:00', '19:30', '21:00', '22:30'];
+  const CAL_ROOM_WEEKEND_STARTS = ['10:30', '12:00', '13:20', '14:40', '16:00', '17:20', '18:40', '20:00', '21:20', '22:40'];
+  function calRoomStarts(iso){
+    const d = parseISO(iso), w = d.getDay();
+    return (w === 0 || w === 6) && iso >= '2026-10-31' ? CAL_ROOM_WEEKEND_STARTS : CAL_ROOM_STARTS;
+  }
+  const calMin = t => { const m = String(t || '').match(/^(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : NaN; };
+  function calRoomRows(iso){
+    return (mainRoomRows || []).filter(r => r.dateISO === iso).sort((a, b) => calMin(a.startTime) - calMin(b.startTime));
+  }
+  function calRoomSess(n){ const a = n % 10, b = n % 100; return n + ' ' + (a === 1 && b !== 11 ? 'сеанс' : (a >= 2 && a <= 4 && (b < 12 || b > 14)) ? 'сеанса' : 'сеансов'); }
+  function renderRoomCalendar(){
+    overviewCalGrid.innerHTML = '';
+    overviewCalMonthLabel.textContent = MONTH_NAMES_NOM[overviewViewMonth] + ' ' + overviewViewYear;
+    const first = new Date(overviewViewYear, overviewViewMonth, 1);
+    for (let i = 0; i < (first.getDay() + 6) % 7; i++){ const f = document.createElement('div'); f.className = 'day empty'; overviewCalGrid.appendChild(f); }
+    const t0 = parseISO(todayISO());
+    const minD = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() - 31);
+    const maxD = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() + 60);
+    const days = new Date(overviewViewYear, overviewViewMonth + 1, 0).getDate();
+    for (let n = 1; n <= days; n++){
+      const d = new Date(overviewViewYear, overviewViewMonth, n), iso = isoDate(d);
+      const inRange = d >= minD && d <= maxD, weekend = d.getDay() === 0 || d.getDay() === 6;
+      const rows = inRange ? calRoomRows(iso) : [];
+      const guests = rows.filter(r => !r.technical).length;
+      const btn = document.createElement('button'); btn.type = 'button';
+      btn.className = 'day' + (weekend ? ' weekend' : '') + (!inRange ? ' disabled' : '') + (inRange && iso === overviewSelectedDateISO ? ' overview-selected' : '');
+      btn.innerHTML = '<small>' + WEEKDAY_SHORT[(d.getDay() + 6) % 7] + '</small>' + n + (rows.length ? `<span class="room-cnt">${guests ? guests + ' бр.' : 'тех.'}</span>` : '');
+      if (!inRange) btn.disabled = true;
+      else {
+        btn.title = `${formatDateHeading(iso)}: броней комнаты — ${guests}${rows.length - guests ? ', технических — ' + (rows.length - guests) : ''}`;
+        btn.addEventListener('click', () => { overviewSelectedDateISO = iso; renderRoomCalendar(); renderRoomCalDay(iso); });
+      }
+      overviewCalGrid.appendChild(btn);
+    }
+    overviewCalPrev.disabled = new Date(overviewViewYear, overviewViewMonth, 0) < minD;
+    overviewCalNext.disabled = new Date(overviewViewYear, overviewViewMonth + 1, 1) > maxD;
+  }
+  async function renderRoomCalDay(iso){
+    document.getElementById('roomCalDayPanel').style.display = 'block';
+    document.getElementById('roomCalDayHeading').textContent = formatDateHeading(iso);
+    const rows = calRoomRows(iso);
+    const covering = t => rows.find(r => calMin(r.startTime) <= calMin(t) && calMin(t) < calMin(r.endTime));
+    document.getElementById('roomCalSlotGrid').innerHTML = calRoomStarts(iso).map(t => {
+      const r = covering(t);
+      const cls = r ? (r.technical ? 'slot-technical' : 'slot-customer') : 'slot-open';
+      return `<button type="button" class="slot-btn ${cls}"${r ? ` data-room-open="${escapeHtml(r.bookingId)}"` : ' disabled'} title="${r ? escapeHtml(r.technical ? 'Техническая бронь' : (r.name || 'Гости')) : 'Свободно'}">${escapeHtml(t)}</button>`;
+    }).join('');
+    document.getElementById('roomCalList').innerHTML = rows.length ? rows.map(r => {
+      const n = Number(r.sessions || r.hours) || 0;
+      return `<button type="button" class="room-cal-item${r.technical ? ' tech' : ''}" data-room-open="${escapeHtml(r.bookingId)}">
+        <span class="room-cal-time">${escapeHtml(r.startTime)} <span class="room-end${r.endTimeEdit ? ' edited' : ''}">до ${escapeHtml(r.endTime || '')}</span></span>
+        <span class="room-cal-who">${r.technical ? 'Техническая бронь' : escapeHtml(r.name || 'Без имени')}<small>${[n ? calRoomSess(n) : '', r.technical ? r.comment : (r.channel || 'Сайт'), r.closeout && r.closeout.done ? 'сверка проведена' : ''].filter(Boolean).map(escapeHtml).join(' · ')}</small></span>
+        ${!r.technical && String(r.price) !== '' && r.price != null ? `<span class="room-cal-price">${escapeHtml(String(r.price))} Br</span>` : ''}
+      </button>`;
+    }).join('') : '<div class="load-note">В этот день броней комнаты нет.</div>';
+    const sh = document.getElementById('roomCalShifts');
+    sh.textContent = 'Смена комнаты: загрузка…';
+    try{
+      const res = await fetch(`/api/admin/shifts?from=${iso}&days=1`, { headers: authHeaders(), cache:'no-store' });
+      const out = await res.json().catch(() => ({}));
+      if (overviewSelectedDateISO !== iso) return;
+      const day = (out.roomShifts && out.roomShifts[iso]) || {};
+      const nameOf = u => { const a = (out.actors || {})[u]; return (a && (a.name || a.displayName)) || (u ? '@' + u : ''); };
+      const parts = ['room-1', 'room-2'].map(k => day[k]).filter(Boolean)
+        .map(s => `<b>${escapeHtml(nameOf(s.actorUsername) || 'не назначен')}</b> ${escapeHtml(s.start)}–${escapeHtml(s.end)}`);
+      sh.innerHTML = res.ok ? ('Смена комнаты: ' + (parts.length ? parts.join(', ') : 'не расставлена')) : '';
+    } catch(err){ sh.textContent = ''; }
+  }
+  document.getElementById('roomCalDayPanel').addEventListener('click', (e) => {
+    const el = e.target.closest('[data-room-open]'); if (!el) return;
+    const r = (mainRoomRows || []).find(x => x.bookingId === el.dataset.roomOpen); if (!r) return;
+    overviewOverlay.classList.remove('show');
+    openRoomFromList(r.bookingId, r.dateISO);
+  });
+  document.querySelectorAll('[data-cal-kind]').forEach(t => t.addEventListener('click', () => {
+    overviewKind = t.dataset.calKind;
+    document.querySelectorAll('[data-cal-kind]').forEach(x => x.classList.toggle('active', x === t));
+    overviewSelectedDateISO = null;
+    overviewDayPanel.style.display = 'none';
+    document.getElementById('roomCalDayPanel').style.display = 'none';
+    document.getElementById('overviewHint').textContent = overviewKind === 'room'
+      ? 'Нажмите на день, чтобы увидеть брони комнаты и кто в смене, а на бронь — чтобы открыть её карточку.'
+      : 'Нажмите на день, чтобы увидеть его слоты, а на слот — чтобы прочитать детали брони.';
+    renderOverviewCalendar();
+  }));
+
   function openOverviewModal(){
     const t = parseISO(todayISO());
     overviewViewYear = t.getFullYear();
     overviewViewMonth = t.getMonth();
     overviewSelectedDateISO = null;
     overviewDayPanel.style.display = 'none';
+    document.getElementById('roomCalDayPanel').style.display = 'none';
     renderOverviewCalendar();
     overviewOverlay.classList.add('show');
   }
@@ -2546,32 +2682,42 @@
     return dates;
   }
 
-  let viewShifts = {}, viewActors = {};
+  let viewShifts = {}, viewActors = {}, viewRoomShifts = {};
+  // 20.12.2026: смены комнаты — ниже смен квеста в каждом дне
+  const ROOM_SHIFT_VIEW_SLOT_DEFS = [
+    { id: 'room-1', label: 'Комната 1', role: 'room' },
+    { id: 'room-2', label: 'Комната 2', role: 'room' },
+  ];
   const nameOfActor = (u) => { const a = viewActors[u]; return (a && (a.name || a.displayName)) || ''; };
-  function renderShiftsView(shiftsByDate, actors){
-    viewShifts = shiftsByDate; viewActors = actors;
+  function renderShiftsView(shiftsByDate, actors, roomShiftsByDate){
+    viewShifts = shiftsByDate; viewActors = actors; viewRoomShifts = roomShiftsByDate || {};
     const dates = shiftsViewWeekDates();
     shiftsViewWeekLabel.textContent = `${formatDateHeading(dates[0])} — ${formatDateHeading(dates[dates.length - 1])}`;
     shiftsViewDaysList.innerHTML = dates.map(dateISO => {
-      const daySlots = shiftsByDate[dateISO] || {};
-      const rows = SHIFT_VIEW_SLOT_DEFS.map(def => {
+      const rowFor = (daySlots, kind) => (def => {
         const s = daySlots[def.id];
         const name = s && s.actorUsername ? (nameOfActor(s.actorUsername) || '@' + s.actorUsername) : '';
         const nameHtml = name
           ? `${escapeHtml(name)}<small>@${escapeHtml(s.actorUsername)}</small>`
           : '<span class="shift-view-name empty">не назначен</span>';
         const timeHtml = s && s.start && s.end ? `<span class="shift-view-time">${escapeHtml(s.start)}–${escapeHtml(s.end)}</span>` : '';
-        const swapHtml = s && s.start && s.end ? `<button type="button" class="btn-secondary shift-swap-btn" data-date="${dateISO}" data-slot="${def.id}">${name ? 'Поменять' : 'Назначить'}</button>` : '';
+        const swapHtml = s && s.start && s.end ? `<button type="button" class="btn-secondary shift-swap-btn" data-date="${dateISO}" data-slot="${def.id}" data-kind="${kind}">${name ? 'Поменять' : 'Назначить'}</button>` : '';
         return `<div class="shift-view-row">
             <span class="shift-view-role role-${def.role}">${def.label}</span>
             <span class="shift-view-name">${nameHtml}</span>
             ${timeHtml}
             ${swapHtml}
           </div>`;
-      }).join('');
+      });
+      const rows = SHIFT_VIEW_SLOT_DEFS.map(rowFor(shiftsByDate[dateISO] || {}, 'quest')).join('');
+      const roomDay = viewRoomShifts[dateISO] || {};
+      const roomRows = ROOM_SHIFT_VIEW_SLOT_DEFS.filter(def => roomDay[def.id]).map(rowFor(roomDay, 'room')).join('');
       return `<div class="shift-view-day">
           <div class="shift-view-day-heading">${formatDateHeading(dateISO)}</div>
+          <div class="shift-view-sub">Квест</div>
           ${rows}
+          <div class="shift-view-sub">Комната</div>
+          ${roomRows || '<div class="shift-view-row"><span class="shift-view-name empty">смены комнаты не расставлены</span></div>'}
         </div>`;
     }).join('');
   }
@@ -2581,9 +2727,10 @@
   let swapTarget = null;
   shiftsViewDaysList.addEventListener('click', (e) => {
     const b = e.target.closest('.shift-swap-btn'); if (!b) return;
-    const def = SHIFT_VIEW_SLOT_DEFS.find(d => d.id === b.dataset.slot);
-    const s = (viewShifts[b.dataset.date] || {})[b.dataset.slot] || {};
-    swapTarget = { dateISO: b.dataset.date, slot: b.dataset.slot, start: s.start, end: s.end, current: s.actorUsername || '' };
+    const isRoom = b.dataset.kind === 'room';
+    const def = (isRoom ? ROOM_SHIFT_VIEW_SLOT_DEFS : SHIFT_VIEW_SLOT_DEFS).find(d => d.id === b.dataset.slot);
+    const s = ((isRoom ? viewRoomShifts : viewShifts)[b.dataset.date] || {})[b.dataset.slot] || {};
+    swapTarget = { dateISO: b.dataset.date, slot: b.dataset.slot, start: s.start, end: s.end, current: s.actorUsername || '', room: isRoom };
     document.getElementById('swapWhat').textContent = `${formatDateHeading(swapTarget.dateISO)}, ${def ? def.label : ''}, ${s.start}–${s.end}`;
     document.getElementById('swapMsg').textContent = '';
     const users = Object.keys(viewActors).sort((a, c) => (nameOfActor(a) || a).localeCompare(nameOfActor(c) || c, 'ru'));
@@ -2599,7 +2746,7 @@
     it.disabled = true; msg.textContent = 'Сохраняю…'; msg.className = 'modal-msg';
     try{
       const res = await fetch('/api/admin/shifts', { method:'POST', headers: authHeaders(),
-        body: JSON.stringify({ action:'setSlot', dateISO: swapTarget.dateISO, slot: swapTarget.slot, start: swapTarget.start, end: swapTarget.end, actorUsername: it.dataset.u }) });
+        body: JSON.stringify({ action: swapTarget.room ? 'setRoomSlot' : 'setSlot', dateISO: swapTarget.dateISO, slot: swapTarget.slot, start: swapTarget.start, end: swapTarget.end, actorUsername: it.dataset.u }) });
       const out = await res.json().catch(() => ({}));
       if (!res.ok){ msg.textContent = out.error || 'Не удалось сохранить.'; msg.className = 'modal-msg err'; it.disabled = false; return; }
       swapOverlay.classList.remove('show');
@@ -2622,7 +2769,7 @@
         shiftsViewMsg.className = 'modal-msg err';
         return;
       }
-      renderShiftsView(out.shifts || {}, out.actors || {});
+      renderShiftsView(out.shifts || {}, out.actors || {}, out.roomShifts || {});
     } catch(err){
       shiftsViewDaysList.innerHTML = '';
       shiftsViewMsg.textContent = 'Ошибка сети. Попробуйте ещё раз.';
@@ -2764,7 +2911,7 @@
       const done = b.closeout && b.closeout.done;
       if (b.technical){
         html += `<div class="room-card tech" data-room-card="${escapeHtml(b.bookingId)}">
-        <div class="room-card-top"><span class="room-time">${escapeHtml(b.startTime)}–${escapeHtml(b.endTime)}</span><span class="room-tech-tag">Техническая · ${b.sessions ? roomSessWord(Number(b.sessions)) : roomHoursWord(Number(b.hours) || 0)}</span></div>
+        <div class="room-card-top">${roomTimeHtml(b)}<span class="room-tech-tag">Техническая · ${b.sessions ? roomSessWord(Number(b.sessions)) : roomHoursWord(Number(b.hours) || 0)}</span></div>
         ${b.comment ? `<div class="room-meta">${escapeHtml(b.comment)}</div>` : '<div class="room-meta">Сеансы закрыты</div>'}
         ${roomNotesHtml(b)}
         ${ROOM_CAN_CANCEL ? `<div class="room-actions"><button type="button" class="btn-secondary room-cancel" data-date="${escapeHtml(b.dateISO)}" data-id="${escapeHtml(b.bookingId)}">Открыть сеансы (отменить)</button></div>` : ''}
@@ -2773,7 +2920,7 @@
       }
       html += `<div class="room-card${done ? ' done' : ''}" data-room-card="${escapeHtml(b.bookingId)}">
         <div class="room-card-top">
-          <span class="room-time">${escapeHtml(b.startTime)}–${escapeHtml(b.endTime)}</span>
+          ${roomTimeHtml(b)}
           <span class="room-price">${roomNum(b.price)} Br · ${b.sessions ? roomSessWord(Number(b.sessions)) : roomHoursWord(Number(b.hours) || 0)}</span>
         </div>
         <div class="room-who">${escapeHtml(b.name || 'Без имени')}${b.phone ? ` · <a href="tel:${escapeHtml(tel)}">${escapeHtml(b.phone)}</a>` : ''}<span class="room-src">${escapeHtml(b.channel || 'Сайт')}</span></div>
@@ -2784,11 +2931,13 @@
         <div class="room-sverka">${roomSverkaLine(b)}</div>
         <div class="room-actions">
           <button type="button" class="btn-secondary room-note-btn" data-id="${escapeHtml(b.bookingId)}">${roomNoteOpen === b.bookingId ? 'Скрыть' : 'Комментарий'}</button>
+          ${roomEndBtnHtml(b)}
           ${started || done ? `<button type="button" class="btn-secondary room-sverka-btn" data-id="${escapeHtml(b.bookingId)}">${done ? 'Изменить сверку' : 'Провести сверку'}</button>` : ''}
           ${done ? `<button type="button" class="btn-secondary room-reset" data-date="${escapeHtml(b.dateISO)}" data-id="${escapeHtml(b.bookingId)}">Сбросить сверку</button>` : ''}
           ${ROOM_CAN_CANCEL && !started && !done ? `<button type="button" class="btn-secondary room-cancel" data-date="${escapeHtml(b.dateISO)}" data-id="${escapeHtml(b.bookingId)}">Отменить бронь</button>` : ''}
         </div>
         ${roomNoteOpen === b.bookingId ? roomNoteFormHtml(b) : ''}
+        ${roomEndOpen === b.bookingId ? roomEndFormHtml(b) : ''}
         ${roomOpenForm === b.bookingId ? roomFormHtml(b) : ''}
       </div>`;
     });
@@ -2934,6 +3083,53 @@
     }
     run();
   }
+  // ---------- 20.12.2026: время ОКОНЧАНИЯ брони комнаты ----------
+  // Кнопка «Изменить время до» на карточке — меняется только конец брони
+  // (гости задержались или ушли раньше). Сервер: action 'setRoomEndTime'.
+  let roomEndOpen = '';
+  function roomTimeHtml(b){
+    const ed = b.endTimeEdit;
+    return `<span class="room-time">${escapeHtml(b.startTime)} <span class="room-end${ed ? ' edited' : ''}">до ${escapeHtml(b.endTime)}</span></span>` +
+      (ed ? `<span class="room-end-note">время окончания изменено${ed.by ? ' (' + escapeHtml(ed.by) + ')' : ''}, по сетке было до ${escapeHtml(ed.from)}</span>` : '');
+  }
+  function roomEndBtnHtml(b){
+    return `<button type="button" class="btn-secondary room-end-btn" data-id="${escapeHtml(b.bookingId)}">${roomEndOpen === b.bookingId ? 'Скрыть' : 'Изменить время до'}</button>`;
+  }
+  function roomEndFormHtml(b){
+    let by = ''; try { by = localStorage.getItem('roomNoteBy') || localStorage.getItem('sverkaStaffName') || ''; } catch(e) {}
+    return `<div class="room-end-form" data-id="${escapeHtml(b.bookingId)}" data-date="${escapeHtml(b.dateISO)}">
+      <label>До скольки занята комната (начало ${escapeHtml(b.startTime)})</label>
+      <input type="time" class="re-time" step="600" value="${escapeHtml(b.endTime || '')}">
+      <button type="button" class="btn re-save" style="width:auto; padding:9px 16px;">Сохранить</button>
+      <button type="button" class="btn-secondary re-cancel" style="width:auto;">Отмена</button>
+      <input type="hidden" class="re-by" value="${escapeHtml(by)}">
+      <div class="modal-msg re-msg"></div>
+    </div>`;
+  }
+  async function roomEndSave(form){
+    const msg = form.querySelector('.re-msg');
+    const endTime = form.querySelector('.re-time').value;
+    if (!endTime){ msg.textContent = 'Укажите время.'; msg.className = 'modal-msg re-msg err'; return; }
+    const btn = form.querySelector('.re-save'); btn.disabled = true;
+    try{
+      const res = await fetch('/api/admin/bookings', { method:'POST', headers: authHeaders(),
+        body: JSON.stringify({ action:'setRoomEndTime', dateISO: form.dataset.date, bookingId: form.dataset.id, endTime, by: form.querySelector('.re-by').value }) });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok){ msg.textContent = out.error || 'Не удалось сохранить.'; msg.className = 'modal-msg re-msg err'; btn.disabled = false; return; }
+      roomBookingsData = out.roomBookings || roomBookingsData;
+      roomEndOpen = '';
+      roomBookingsMsg.textContent = `Время окончания сохранено: до ${endTime}.`; roomBookingsMsg.className = 'modal-msg ok';
+      renderRoomBookings();
+    } catch(err){ msg.textContent = 'Ошибка сети. Попробуйте ещё раз.'; msg.className = 'modal-msg re-msg err'; btn.disabled = false; }
+  }
+  function roomEndClick(e){
+    const b = e.target.closest('.room-end-btn');
+    if (b){ roomEndOpen = roomEndOpen === b.dataset.id ? '' : b.dataset.id; renderRoomBookings(); return true; }
+    if (e.target.closest('.re-cancel')){ roomEndOpen = ''; renderRoomBookings(); return true; }
+    const sv = e.target.closest('.re-save');
+    if (sv){ roomEndSave(sv.closest('.room-end-form')); return true; }
+    return false;
+  }
   // ---------- 29.11.2026: комментарии менеджеров к брони комнаты ----------
   // Хранятся в брони (notes: [{ id, text, by, at }], api/_rooms.js), видны и в
   // Персонале, и в админке. Комментарий гостя из формы брони (b.comment) — отдельно.
@@ -2998,6 +3194,7 @@
   }
   roomBookingsList.addEventListener('click', (e) => {
     if (roomNoteClick(e)) return;
+    if (roomEndClick(e)) return;
     const sv = e.target.closest('.room-sverka-btn');
     if (sv){
       if (roomOpenForm === sv.dataset.id){ roomOpenForm = ''; renderRoomBookings(); return; } // закрыть форму — без проверки
