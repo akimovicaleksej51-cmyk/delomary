@@ -55,6 +55,7 @@
 //       with no sverka yet, are left alone. Doesn't resend anything — use
 //       'runCloseoutNow' (the "Сверка сейчас" button) afterwards for that.
 
+import { withErrorAlerts } from '../_errnotify.js'; // 20.12.2026: ошибки 5xx — Лёше в Telegram
 import { kv } from '../_kv.js';
 import { getShiftsForDate, saveShiftsForDate, getActorsMap, SHIFT_SLOTS, scheduleReminder, cancelReminder, resolveActorUsernamesForSlotSync } from '../_reminders.js';
 import { getActorNames, setActorName, cleanUsername } from '../_names.js';
@@ -166,7 +167,7 @@ function isoDate(d) {
   return `${y}-${m}-${day}`;
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
 
   const ip = getClientIp(req);
@@ -355,3 +356,5 @@ export default async function handler(req, res) {
   res.setHeader('Allow', 'GET, POST');
   return res.status(405).json({ error: 'Method not allowed' });
 }
+
+export default withErrorAlerts('admin/shifts', handler);

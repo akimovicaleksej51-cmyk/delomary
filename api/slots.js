@@ -18,6 +18,7 @@
 // bookings" for everyone — nothing on the site breaks, slots just aren't
 // blocked until the database is connected.
 
+import { withErrorAlerts } from './_errnotify.js'; // 20.12.2026: ошибки 5xx — Лёше в Telegram
 import { kvCachedRead, isKvConfigured } from './_kv.js';
 import { effectiveTakenTimes } from './_pricing.js';
 import { businessToday } from './_time.js';
@@ -31,7 +32,7 @@ function isoDate(d) {
   return `${y}-${m}-${day}`;
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'GET') {
     res.setHeader('Allow', 'GET');
     return res.status(405).json({ error: 'Method not allowed' });
@@ -81,3 +82,5 @@ export default async function handler(req, res) {
 
   return res.status(200).json(out);
 }
+
+export default withErrorAlerts('slots', handler);

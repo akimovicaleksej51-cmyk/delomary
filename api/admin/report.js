@@ -23,6 +23,7 @@
 //   ~2 months of history, so a real period export has to come from the
 //   server instead.
 
+import { withErrorAlerts } from '../_errnotify.js'; // 20.12.2026: ошибки 5xx — Лёше в Telegram
 import { kv, kvPipeline, pairsToObject, kvCachedRead } from '../_kv.js';
 import { toAmount, getSettledMarkers } from '../_finance.js';
 import { getClientIp, checkRateLimit, recordFailedAttempt, clearAttempts, retryAfterMinutesLabel, safeEqual } from '../_ratelimit.js';
@@ -119,7 +120,7 @@ function parseISO(iso) {
   return new Date(y || 2020, (m || 1) - 1, d || 1);
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
 
   const ip = getClientIp(req);
@@ -431,3 +432,5 @@ export default async function handler(req, res) {
     ...(wantDetailed ? { bookings: detailedRows, roomBookings: roomRows } : {}),
   });
 }
+
+export default withErrorAlerts('admin/report', handler);

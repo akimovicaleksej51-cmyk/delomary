@@ -31,6 +31,7 @@
 // api/slots.js endpoint only ever reads the field NAMES (the times), never
 // these JSON values, so customer details are never exposed publicly.
 
+import { withErrorAlerts } from './_errnotify.js'; // 20.12.2026: ошибки 5xx — Лёше в Telegram
 import { kv, isKvConfigured } from './_kv.js';
 import { scheduleReminder } from './_reminders.js';
 import { scheduleGameCloseout } from './_closeout.js';
@@ -57,7 +58,7 @@ function isRealCalendarDate(iso) {
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: 'Method not allowed' });
@@ -344,3 +345,5 @@ export default async function handler(req, res) {
     });
   }
 }
+
+export default withErrorAlerts('book', handler);

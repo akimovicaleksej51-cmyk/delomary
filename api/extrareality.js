@@ -138,6 +138,7 @@
 // so nothing breaks; it starts pulling live reviews the moment the quest id
 // is added on Vercel, no further code changes needed.
 
+import { withErrorAlerts } from './_errnotify.js'; // 20.12.2026: ошибки 5xx — Лёше в Telegram
 import crypto from 'crypto';
 import { kv, kvPipeline, kvCachedRead } from './_kv.js';
 import { businessToday, isSlotClosingSoon } from './_time.js';
@@ -677,7 +678,7 @@ function roomQuery(req) {
   return { isRoom: ['1', 'true', 'yes'].includes(room.toLowerCase()), q };
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   // CORS — added 22.09.2026. ExtraReality's own "Проверить" button next to
   // the "Расписание"/"Бронь" fields in their settings panel appears to call
   // this URL directly from JavaScript running IN THEIR OWN dashboard page
@@ -715,3 +716,5 @@ export default async function handler(req, res) {
   res.setHeader('Allow', 'GET, POST, OPTIONS');
   return res.status(200).json({ success: false, message: 'Method not allowed' });
 }
+
+export default withErrorAlerts('extrareality', handler);

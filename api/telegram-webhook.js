@@ -55,6 +55,7 @@
 //                              endpoint knows a request really came from
 //                              Telegram and not somebody guessing the URL.
 
+import { withErrorAlerts } from './_errnotify.js'; // 20.12.2026: ошибки 5xx — Лёше в Telegram
 import { kv } from './_kv.js';
 import { getPendingActorReply, setPendingActorReply, clearPendingActorReply, BOT_CLOSEOUT_ENABLED } from './_closeout.js';
 import { getShiftsForDate, getActorsMap, SHIFT_SLOTS } from './_reminders.js';
@@ -283,7 +284,7 @@ export function parsePayment(text) {
   return { cash, card, erip };
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: 'Method not allowed' });
@@ -968,3 +969,5 @@ async function handleActorReplyInner(token, chatId, pending, text) {
     await tg(token, 'sendMessage', { chat_id: chatId, text: 'Спасибо! Сверка по этой игре завершена.' });
   }
 }
+
+export default withErrorAlerts('telegram-webhook', handler);

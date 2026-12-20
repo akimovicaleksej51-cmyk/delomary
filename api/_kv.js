@@ -72,7 +72,7 @@ function bumpsVersion(cmd) {
   if (/^[a-z]*attempts:/i.test(key) || key.startsWith('pendingActorReply:')) return false;
   // 20.12.2026: служебные счётчики и метки (счёт запросов, предупреждения,
   // расписание напоминаний комнаты) данных не меняют
-  if (key.startsWith('kvusage:') || key.startsWith('kvalert:') || key.startsWith('roomremsched:')) return false;
+  if (/^(kvusage|kvalert|roomremsched|errnotify|backupsent|reviewsms|reviewrun):/.test(key)) return false;
   return true;
 }
 
@@ -106,6 +106,13 @@ function noteKvError(msg) {
   lastKvError = String(msg || 'ошибка базы').slice(0, 300);
   kvErrorCount += 1;
   console.error('KV error:', lastKvError);
+  // 20.12.2026: кончился лимит запросов — сразу сообщение Лёше (api/_errnotify.js)
+  if (/max.*(request|command)|limit.*(exceed|reach)|quota/i.test(lastKvError)) {
+    const text = lastKvError;
+    import('./_errnotify.js')
+      .then((m) => m.notifyError('база данных', 'КОНЧИЛСЯ ЛИМИТ ЗАПРОСОВ К БАЗЕ — сайт не принимает брони', `${text}. Что сделать: Vercel → Storage → база → платный тариф (Pay as you go).`))
+      .catch(() => {});
+  }
 }
 
 async function rawPipeline(commands) {

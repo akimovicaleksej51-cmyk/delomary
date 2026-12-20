@@ -16,9 +16,10 @@
 // attacker guessing passwords straight against it, without ever touching
 // this login screen, is throttled the same way.
 
+import { withErrorAlerts } from '../_errnotify.js'; // 20.12.2026: ошибки 5xx — Лёше в Telegram
 import { getClientIp, checkRateLimit, recordFailedAttempt, clearAttempts, retryAfterMinutesLabel, safeEqual } from '../_ratelimit.js';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: 'Method not allowed' });
@@ -54,3 +55,5 @@ export default async function handler(req, res) {
   await clearAttempts(ip);
   return res.status(200).json({ ok: true });
 }
+
+export default withErrorAlerts('admin/login', handler);

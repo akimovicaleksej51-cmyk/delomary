@@ -47,6 +47,7 @@
 // Every POST action returns the freshly recomputed state (same shape as
 // GET) so the admin panel never needs a second round-trip to refresh.
 
+import { withErrorAlerts } from '../_errnotify.js'; // 20.12.2026: ошибки 5xx — Лёше в Telegram
 import {
   getCashoutsForDate,
   saveCashoutsForDate,
@@ -87,7 +88,7 @@ function genId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
 
   const ip = getClientIp(req);
@@ -397,3 +398,5 @@ export default async function handler(req, res) {
   res.setHeader('Allow', 'GET, POST');
   return res.status(405).json({ error: 'Method not allowed' });
 }
+
+export default withErrorAlerts('admin/finance', handler);

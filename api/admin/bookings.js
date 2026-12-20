@@ -101,6 +101,7 @@
 // vars as api/book.js; if they're not set, the action still completes — the
 // Telegram step is just skipped.
 
+import { withErrorAlerts } from '../_errnotify.js'; // 20.12.2026: ошибки 5xx — Лёше в Telegram
 import { kv, kvPipeline, pairsToObject, isKvConfigured, kvCachedRead, getLastKvError } from '../_kv.js';
 import { getClientIp, checkRateLimit, recordFailedAttempt, clearAttempts, retryAfterMinutesLabel, safeEqual } from '../_ratelimit.js';
 import { scheduleReminder, cancelReminder, stripReminderFields } from '../_reminders.js';
@@ -286,7 +287,7 @@ const SHIFT_START_REQUIRED = {
   code: 'shift-start-required',
 };
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
 
   const ip = getClientIp(req);
@@ -1302,3 +1303,5 @@ export default async function handler(req, res) {
   res.setHeader('Allow', 'GET, POST');
   return res.status(405).json({ error: 'Method not allowed' });
 }
+
+export default withErrorAlerts('admin/bookings', handler);

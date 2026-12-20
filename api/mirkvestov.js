@@ -104,6 +104,7 @@
 // channel) already holds, and shows up identically in the admin/staff
 // panels — tagged channel: 'Мир Квестов'.
 
+import { withErrorAlerts } from './_errnotify.js'; // 20.12.2026: ошибки 5xx — Лёше в Telegram
 import crypto from 'crypto';
 import { kv, kvPipeline, kvCachedRead } from './_kv.js';
 import { businessToday, isSlotClosingSoon } from './_time.js';
@@ -501,7 +502,7 @@ function roomQuery(req) {
   return { isRoom: ['1', 'true', 'yes'].includes(room.toLowerCase()), q };
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   // CORS — added 22.09.2026, mirroring the same fix on api/extrareality.js
   // after ExtraReality's own "Проверить" button turned out to be blocked
   // by the browser's own cross-origin rules (see that file's comment for
@@ -528,3 +529,5 @@ export default async function handler(req, res) {
   res.setHeader('Allow', 'GET, POST, OPTIONS');
   return res.status(200).json({ success: false, message: 'Method not allowed' });
 }
+
+export default withErrorAlerts('mirkvestov', handler);

@@ -29,6 +29,7 @@
 // EMAIL_SUBJECT and the buildEmailHtml()/buildEmailText() functions below
 // to change the wording — nothing else needs to change.
 
+import { withErrorAlerts } from './_errnotify.js'; // 20.12.2026: ошибки 5xx — Лёше в Telegram
 import { getClientIp, checkAndBumpRateLimit } from './_ratelimit.js';
 import { sendRoomConfirmationSms } from './_sms.js';
 import {
@@ -174,7 +175,7 @@ async function handleRoomBook(req, res, body) {
   });
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   const action = (req.query && req.query.action) || '';
   if (req.method === 'GET' && action === 'roomAvailability') {
     return handleRoomAvailability(req, res);
@@ -300,3 +301,5 @@ export default async function handler(req, res) {
     });
   }
 }
+
+export default withErrorAlerts('lead', handler);

@@ -5,6 +5,9 @@
     { "source": "/api/room/extrareality", "destination": "/api/extrareality?room=1" },
     { "source": "/api/room/extrareality-cancel", "destination": "/api/extrareality?room=1&action=cancel" }
   ],
+  "redirects": [
+    { "source": "/otzyv", "destination": "https://yandex.by/maps/org/loony_games/9967372788/reviews/", "permanent": false }
+  ],
   "crons": [
     {
       "path": "/api/internal-jobs?job=sweep",
