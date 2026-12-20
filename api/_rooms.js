@@ -955,3 +955,12 @@ export function roomEndTimeTelegramText(record, oldEnd) {
   ].filter((l) => l !== null).join('\n');
   return `${'Время окончания брони Loony Room изменено'.toUpperCase()}\n\n${fields}`;
 }
+
+// 20.12.2026: отметка «напоминание о брони отправлено» — для людей в смене
+// комнаты (api/_roomreminders.js). patch = { ник: ISO-время отправки }.
+export async function markRoomReminders(dateISO, bookingId, patch) {
+  return rewriteRoomBooking(dateISO, bookingId, (rec) => {
+    rec.roomReminders = { ...(rec.roomReminders && typeof rec.roomReminders === 'object' ? rec.roomReminders : {}), ...patch };
+    return rec;
+  });
+}

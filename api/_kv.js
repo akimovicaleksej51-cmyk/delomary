@@ -70,7 +70,30 @@ function bumpsVersion(cmd) {
   if (!key) return false;
   if (key === DATA_VERSION_KEY || key.startsWith('cache:') || key === 'smslog') return false;
   if (/^[a-z]*attempts:/i.test(key) || key.startsWith('pendingActorReply:')) return false;
+  // 20.12.2026: служебные счётчики и метки (счёт запросов, предупреждения,
+  // расписание напоминаний комнаты) данных не меняют
+  if (key.startsWith('kvusage:') || key.startsWith('kvalert:') || key.startsWith('roomremsched:')) return false;
   return true;
+}
+
+// ── 20.12.2026: СЧЁТ ЗАПРОСОВ к базе за месяц ────────────────────────────
+// Чтобы заранее предупредить, что подходит месячный лимит (api/_kvusage.js).
+// Каждый сервер копит число отправленных команд у себя и, когда набралось
+// USAGE_FLUSH_EVERY, добавляет к ближайшему запросу ещё одну команду
+// INCRBY kvusage:<ГГГГ-ММ> — отдельных запросов ради счёта нет (+~4% команд).
+// Несколько последних команд каждого сервера могут не попасть в счёт —
+// итог чуть занижен, поэтому пороги предупреждения с запасом.
+const USAGE_FLUSH_EVERY = 25;
+let pendingUsage = 0;
+export function kvUsageKey(now = new Date()) {
+  return `kvusage:${now.toISOString().slice(0, 7)}`;
+}
+function usageFlushCommand(sending) {
+  pendingUsage += sending;
+  if (pendingUsage < USAGE_FLUSH_EVERY) return null;
+  const n = pendingUsage + 1; // +1 — сама команда INCRBY
+  pendingUsage = 0;
+  return ['INCRBY', kvUsageKey(), String(n)];
 }
 
 // Последняя ошибка базы (текст ответа Upstash) — чтобы админка показала
@@ -89,6 +112,8 @@ async function rawPipeline(commands) {
   const url = process.env.KV_REST_API_URL;
   const token = process.env.KV_REST_API_TOKEN;
   if (!url || !token) return null;
+  const flush = usageFlushCommand(commands.length);
+  const sent = flush ? [...commands, flush, ['EXPIRE', flush[1], String(70 * 24 * 3600)]] : commands;
   try {
     const res = await fetchWithTimeout(`${url}/pipeline`, {
       method: 'POST',
@@ -96,7 +121,7 @@ async function rawPipeline(commands) {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(commands),
+      body: JSON.stringify(sent),
     });
     if (!res.ok) {
       let text = '';
@@ -104,8 +129,9 @@ async function rawPipeline(commands) {
       noteKvError(`HTTP ${res.status} ${text}`);
       return null;
     }
-    const out = await res.json();
+    let out = await res.json();
     if (Array.isArray(out)) {
+      if (flush) out = out.slice(0, commands.length); // ответы на служебные команды вызывающему не нужны
       const bad = out.find((r) => r && r.error);
       if (bad) noteKvError(bad.error);
     }
@@ -122,12 +148,19 @@ export async function kv(...args) {
   if (!url || !token) return null; // not connected — callers should fail open
 
   // Запись данных — в том же запросе увеличиваем версию (см. выше).
+  // 20.12.2026: и когда пора добавить счёт запросов — тоже через pipeline.
+  if (!bumpsVersion(args) && pendingUsage + 1 >= USAGE_FLUSH_EVERY) {
+    const out = await rawPipeline([args]);
+    if (!Array.isArray(out) || !out[0] || out[0].error) return null;
+    return out[0].result;
+  }
   if (bumpsVersion(args)) {
     const out = await rawPipeline([args, ['INCR', DATA_VERSION_KEY]]);
     if (!Array.isArray(out) || !out[0] || out[0].error) return null;
     return out[0].result;
   }
 
+  pendingUsage += 1;
   try {
     const res = await fetchWithTimeout(url, {
       method: 'POST',

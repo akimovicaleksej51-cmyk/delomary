@@ -2856,12 +2856,33 @@
     return x ? x.name : '';
   }
   function roomSessWordShort(n){ const a = n % 10, c = n % 100; return n + ' ' + (a === 1 && c !== 11 ? 'сеанс' : (a >= 2 && a <= 4 && (c < 12 || c > 14) ? 'сеанса' : 'сеансов')); }
+  // 20.12.2026: «Кто был ответственный» в сверке комнаты подставляется из
+  // смены комнаты (кто в смене на время начала брони), если сверку ещё не
+  // проводили. Смены дня грузятся при открытии формы.
+  const roomShiftCache = {}; // { 'YYYY-MM-DD': { shifts: {room-1:{…}}, actors: {…} } }
+  async function loadRoomShiftFor(dateISO){
+    if (roomShiftCache[dateISO]) return;
+    try{
+      const res = await fetch(`/api/admin/shifts?from=${dateISO}&days=1`, { headers: authHeaders(), cache:'no-store' });
+      const out = await res.json().catch(() => ({}));
+      if (res.ok) roomShiftCache[dateISO] = { shifts: (out.roomShifts && out.roomShifts[dateISO]) || {}, actors: out.actors || {} };
+    } catch(err){ /* без смены — выберут вручную */ }
+  }
+  function roomShiftNameFor(b){
+    const c = roomShiftCache[b.dateISO]; if (!c) return '';
+    const t = String(b.startTime || '');
+    const s = ['room-1', 'room-2'].map(k => c.shifts[k]).find(x => x && x.actorUsername && x.start <= t && t < x.end);
+    if (!s) return '';
+    const a = c.actors[s.actorUsername];
+    return (a && (a.name || a.displayName)) || '';
+  }
   function roomFormHtml(b){
     const c = b.closeout && b.closeout.done ? b.closeout : null;
     const played = !c || c.played !== false;
     const hasPay = b.payCash || b.payCard || b.payErip;
     const cash = hasPay ? (b.payCash || '') : String(Number(b.price) || '');
-    const resp = (c && c.responsible) || '';
+    const fromShift = !(c && c.responsible) ? roomShiftNameFor(b) : '';
+    const resp = (c && c.responsible) || fromShift || '';
     const names = roomPeople.slice(); if (resp && !names.includes(resp)) names.unshift(resp);
     return `<div class="room-form" data-id="${escapeHtml(b.bookingId)}">
       <div class="room-form-row"><span class="rf-label">Комната была занята?</span>
@@ -2878,7 +2899,7 @@
         </div>
       </div>
       <div class="room-form-row"><span class="rf-label">Кто был ответственный</span>
-        <select class="rf-resp"><option value="">— выберите —</option>${names.map(n => `<option value="${escapeHtml(n)}"${n === resp ? ' selected' : ''}>${escapeHtml(n)}</option>`).join('')}</select></div>
+        <select class="rf-resp"><option value="">— выберите —</option>${names.map(n => `<option value="${escapeHtml(n)}"${n === resp ? ' selected' : ''}>${escapeHtml(n)}</option>`).join('')}</select>${fromShift ? '<span class="rf-zp-hint">подставлено из смены комнаты — можно поменять</span>' : ''}</div>
       <div class="rf-staff"${played ? '' : ' hidden'}>
         <span class="rf-label">Кто вёл комнату (по сеансам)</span>
         <div class="rf-sess">${roomSessTimes(b).map(t => `<div class="rf-sess-row"><span class="rf-sess-t">${escapeHtml(t)}</span><select class="rf-sess-who" data-time="${escapeHtml(t)}"><option value="">как ответственный</option>${names.map(n => `<option value="${escapeHtml(n)}"${roomSessSaved(b, t) === n && n !== resp ? ' selected' : ''}>${escapeHtml(n)}</option>`).join('')}</select><span class="rf-sess-paid" hidden></span></div>`).join('')}</div>
@@ -3199,7 +3220,12 @@
     if (sv){
       if (roomOpenForm === sv.dataset.id){ roomOpenForm = ''; renderRoomBookings(); return; } // закрыть форму — без проверки
       // 26.11.2026: открыть форму сверки комнаты можно только после суммы на начало смены
-      ensureShiftStart().then(ok => { if (ok){ roomOpenForm = sv.dataset.id; renderRoomBookings(); } });
+      ensureShiftStart().then(async ok => {
+        if (!ok) return;
+        const bk = roomBookingsData.find(x => x.bookingId === sv.dataset.id);
+        if (bk) await loadRoomShiftFor(bk.dateISO);
+        roomOpenForm = sv.dataset.id; renderRoomBookings();
+      });
       return;
     }
     const rs = e.target.closest('.room-reset');

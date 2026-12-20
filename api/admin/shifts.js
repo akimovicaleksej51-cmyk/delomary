@@ -58,6 +58,7 @@
 import { kv } from '../_kv.js';
 import { getShiftsForDate, saveShiftsForDate, getActorsMap, SHIFT_SLOTS, scheduleReminder, cancelReminder, resolveActorUsernamesForSlotSync } from '../_reminders.js';
 import { getActorNames, setActorName, cleanUsername } from '../_names.js';
+import { ensureRoomReminderSchedule } from '../_roomreminders.js';
 
 // ── 20.12.2026: СМЕНЫ КОМНАТЫ (Loony Room) ──────────────────────────────────
 // Отдельно от смен квеста — те управляют напоминаниями и сверками актёров, а
@@ -243,6 +244,8 @@ export default async function handler(req, res) {
         map[slot] = { start, end, actorUsername: who };
       }
       await saveRoomShiftsForDate(cleanDateISO, map);
+      // напоминания комнаты работают по расписанию QStash — убедимся, что оно есть
+      try { await ensureRoomReminderSchedule(); } catch { /* не критично: ежедневная проверка создаст */ }
       return res.status(200).json({ ok: true, roomShifts: map });
     }
 

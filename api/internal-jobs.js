@@ -27,6 +27,10 @@
 //                    `destination` now points at
 //                    /api/internal-jobs?job=reminder.
 //   ?job=summary   — 18.11.2026: вечерняя сводка за день в Telegram (Vercel Cron).
+//   ?job=roomReminders — 20.12.2026: раз в 10 минут (расписание QStash, см.
+//                    api/_roomreminders.js) — напоминания людям в смене комнаты
+//                    за 1,5 часа до брони; раз в час заодно проверка лимита
+//                    базы (api/_kvusage.js, сообщение Лёше).
 //   ?job=closeout  — was api/telegram-closeout.js. The URL QStash calls
 //                    exactly CLOSEOUT_LEAD_MINUTES after one specific game
 //                    started — see scheduleGameCloseout() in
@@ -45,6 +49,8 @@ import { scheduleReminder, resolveActorUsernamesForSlotSync } from './_reminders
 import { scheduleGameCloseout, sweepMissedCloseouts, runCloseoutForBooking } from './_closeout.js';
 import { businessToday } from './_time.js';
 import { sendDailySummary, summaryDateNow } from './_summary.js';
+import { runRoomReminders, ensureRoomReminderSchedule } from './_roomreminders.js';
+import { checkKvUsage } from './_kvusage.js';
 
 function isoDate(d) {
   const y = d.getFullYear();
@@ -140,7 +146,12 @@ async function handleSweep(req, res) {
   }
   const missedCloseouts = await sweepMissedCloseouts(pastDates);
 
-  return res.status(200).json({ ok: true, checked, scheduled, closeoutsScheduled, missedCloseouts });
+  // 20.12.2026: расписание напоминаний комнаты (создать/обновить) и проверка лимита базы
+  let roomSchedule = null, kvUsage = null;
+  try { roomSchedule = await ensureRoomReminderSchedule({ force: true }); } catch (err) { console.error('roomSchedule:', err); }
+  try { kvUsage = await checkKvUsage(); } catch (err) { console.error('kvUsage:', err); }
+
+  return res.status(200).json({ ok: true, checked, scheduled, closeoutsScheduled, missedCloseouts, roomSchedule, kvUsage });
 }
 
 // ============================================================
@@ -325,8 +336,28 @@ async function handleSummary(req, res) {
   return res.status(200).json({ ok: out.ok, dateISO, skipped: !!out.skipped, sent: out.sent, missing: out.missing, errors: out.errors });
 }
 
+// ============================================================
+// job=roomReminders — 20.12.2026, см. api/_roomreminders.js. Зовёт расписание
+// QStash с заголовком X-Reminder-Secret (как job=reminder).
+async function handleRoomReminders(req, res) {
+  const expectedSecret = process.env.REMINDER_WEBHOOK_SECRET;
+  if (!expectedSecret || req.headers['x-reminder-secret'] !== expectedSecret) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  const now = new Date();
+  let stats = null, kvUsage = null;
+  try { stats = await runRoomReminders(now); } catch (err) { console.error('roomReminders:', err); }
+  // лимит базы — раз в час (первый запуск часа), чтобы не тратить запросы
+  if (now.getUTCMinutes() < 10) {
+    try { kvUsage = await checkKvUsage(now); } catch (err) { console.error('kvUsage:', err); }
+  }
+  // 200 всегда — QStash повторяет неудачные вызовы, а повторять тут нечего
+  return res.status(200).json({ ok: true, stats, kvUsage });
+}
+
 export default async function handler(req, res) {
   const job = req.query && req.query.job;
+  if (job === 'roomReminders') return handleRoomReminders(req, res);
   if (job === 'summary') return handleSummary(req, res);
   if (job === 'reminder') return handleReminder(req, res);
   if (job === 'closeout') return handleCloseout(req, res);
