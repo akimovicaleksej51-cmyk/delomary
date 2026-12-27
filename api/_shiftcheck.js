@@ -7,6 +7,10 @@
 //             (спектакль на двоих — нужны оба);
 //   комната — брони гостей, на время начала которых нет человека в смене
 //             комнаты.
+// Дни (и часы), закрытые техническими бронями, смены не требуют: квест
+// считается «без смен» только если в этот день остался хотя бы один сеанс,
+// не закрытый технической бронью (а сегодня — ещё не начавшийся). Брони
+// гостей проверяются всегда. Технические брони комнаты смены не требуют.
 // Если что-то не расставлено — Наташе (SUMMARY_RECIPIENTS в api/_summary.js)
 // уходит одно сообщение со списком. Когда всё расставлено — ничего не
 // приходит. Не чаще раза в день (метка shiftremind:<дата>).
@@ -17,6 +21,7 @@ import { uniqueRoomRecords } from './_rooms.js';
 import { notifyOwner } from './_summary.js';
 import { escapeTgHtml } from './_telegram.js';
 import { roomShiftUsernamesAt } from './_roomreminders.js';
+import { slotsFor } from './_pricing.js';
 
 export const SHIFT_CHECK_DAYS = 7;
 const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
@@ -36,6 +41,13 @@ const covers = (s, time) => s && s.actorUsername && s.start <= time && time < s.
 // Проблемы одного дня: { dateISO, questEmpty, questGaps:[{time, missing:[...]}], roomGaps:[{time,name}] } или null
 export function dayProblems(dateISO, shifts, roomShifts, questHash, roomRaw, nowMinskTime = '') {
   const hasAnyQuest = ['actor-1', 'actor-2', 'actress-1', 'actress-2'].some((k) => shifts[k] && shifts[k].actorUsername);
+  // 27.12.2026: сеансы, закрытые техническими бронями, смены не требуют
+  const technicalTimes = new Set();
+  Object.entries(questHash || {}).forEach(([field, raw]) => {
+    let r; try { r = JSON.parse(raw); } catch { return; }
+    if (r && r.type === 'technical') technicalTimes.add(r.time || field);
+  });
+  const openSlots = slotsFor(dateISO).filter((t) => !technicalTimes.has(t) && !(nowMinskTime && t <= nowMinskTime));
   const questGaps = [];
   Object.entries(questHash || {}).forEach(([field, raw]) => {
     let r; try { r = JSON.parse(raw); } catch { return; }
@@ -55,8 +67,9 @@ export function dayProblems(dateISO, shifts, roomShifts, questHash, roomRaw, now
   });
   questGaps.sort((a, b) => a.time.localeCompare(b.time));
   roomGaps.sort((a, b) => a.time.localeCompare(b.time));
-  if (hasAnyQuest && !questGaps.length && !roomGaps.length) return null;
-  return { dateISO, questEmpty: !hasAnyQuest, questGaps, roomGaps };
+  const questEmpty = !hasAnyQuest && (openSlots.length > 0 || questGaps.length > 0);
+  if (!questEmpty && !questGaps.length && !roomGaps.length) return null;
+  return { dateISO, questEmpty, questGaps, roomGaps };
 }
 
 export function shiftReminderText(problems) {
