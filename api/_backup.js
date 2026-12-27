@@ -21,7 +21,7 @@ import { todayISO } from './_time.js';
 import { buildXlsx } from './_xlsx.js';
 
 export const BACKUP_RECIPIENT = 'loeoox'; // Лёша
-const SKIP = [/^cache:/, /^kvusage:/, /^kvalert:/, /attempts:/i, /^pendingActorReply:/, /^summarysent:/, /^roomremsched:/, /^backupsent:/, /^errnotify:/, /^datav$/];
+const SKIP = [/^cache:/, /^kvusage:/, /^kvalert:/, /attempts:/i, /^pendingActorReply:/, /^summarysent:/, /^roomremsched:/, /^backupsent:/, /^errnotify:/, /^shiftremind:/, /^datav$/];
 
 async function scanAllKeys() {
   const keys = [];

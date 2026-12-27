@@ -72,7 +72,7 @@ function bumpsVersion(cmd) {
   if (/^[a-z]*attempts:/i.test(key) || key.startsWith('pendingActorReply:')) return false;
   // 20.12.2026: служебные счётчики и метки (счёт запросов, предупреждения,
   // расписание напоминаний комнаты) данных не меняют
-  if (/^(kvusage|kvalert|roomremsched|errnotify|backupsent|reviewsms|reviewrun):/.test(key)) return false;
+  if (/^(kvusage|kvalert|roomremsched|errnotify|backupsent|reviewsms|reviewrun|shiftremind):/.test(key)) return false;
   return true;
 }
 
