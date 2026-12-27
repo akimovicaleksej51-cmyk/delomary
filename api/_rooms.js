@@ -964,3 +964,13 @@ export async function markRoomReminders(dateISO, bookingId, patch) {
     return rec;
   });
 }
+
+// 27.12.2026: отметка «напоминание о непроведённой сверке отправлено»
+// (api/_sverkareminders.js). mark = { at, to:[ник] }.
+export async function markRoomSverkaReminder(dateISO, bookingId, mark) {
+  return rewriteRoomBooking(dateISO, bookingId, (rec) => {
+    if (rec.closeout && rec.closeout.done) return rec; // уже провели — отметка не нужна
+    rec.sverkaReminder = mark;
+    return rec;
+  });
+}

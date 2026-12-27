@@ -32,6 +32,8 @@
 //                    за 1,5 часа до брони; раз в час заодно проверка лимита
 //                    базы (api/_kvusage.js, сообщение Лёше), а около 12:00 —
 //                    SMS вчерашним гостям с просьбой об отзыве (api/_reviewsms.js).
+//                    27.12.2026: и напоминание смене о непроведённой сверке
+//                    квеста/комнаты (api/_sverkareminders.js).
 //   job=sweep по понедельникам ещё и присылает Лёше резервную копию базы
 //                    (api/_backup.js).
 //   ?job=closeout  — was api/telegram-closeout.js. The URL QStash calls
@@ -57,6 +59,7 @@ import { runRoomReminders, ensureRoomReminderSchedule } from './_roomreminders.j
 import { checkKvUsage } from './_kvusage.js';
 import { sendReviewSmsForDate, yesterdayMinskISO } from './_reviewsms.js';
 import { sendBackup } from './_backup.js';
+import { runSverkaReminders } from './_sverkareminders.js';
 
 function isoDate(d) {
   const y = d.getFullYear();
@@ -362,13 +365,21 @@ async function handleRoomReminders(req, res) {
   if (now.getUTCMinutes() < 10) {
     try { kvUsage = await checkKvUsage(now); } catch (err) { console.error('kvUsage:', err); }
   }
+  // 27.12.2026: непроведённые сверки — сегодня, а до 06:00 утра и вчерашний день
+  let sverka = null;
+  try {
+    const minsk = new Date(now.getTime() + 3 * 3600 * 1000);
+    const today = minsk.toISOString().slice(0, 10);
+    const dates = minsk.getUTCHours() < 6 ? [new Date(minsk.getTime() - 86400000).toISOString().slice(0, 10), today] : [today];
+    sverka = await runSverkaReminders(dates, now);
+  } catch (err) { console.error('sverka:', err); }
   // 20.12.2026: около 12:00 по Минску (09:xx UTC) — SMS вчерашним гостям об отзыве
   let reviews = null;
   if (now.getUTCHours() === 9) {
     try { reviews = await sendReviewSmsForDate(yesterdayMinskISO(now)); } catch (err) { console.error('reviews:', err); }
   }
   // 200 всегда — QStash повторяет неудачные вызовы, а повторять тут нечего
-  return res.status(200).json({ ok: true, stats, kvUsage, reviews });
+  return res.status(200).json({ ok: true, stats, kvUsage, reviews, sverka });
 }
 
 async function handler(req, res) {

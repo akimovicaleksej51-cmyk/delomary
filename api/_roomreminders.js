@@ -1,7 +1,7 @@
 // 20.12.2026: напоминания человеку в СМЕНЕ КОМНАТЫ перед бронью комнаты.
 // Не роут (файл начинается с "_").
 //
-// Как работает. Расписание QStash (cron, раз в 10 минут с 09:00 до 21:59 по
+// Как работает. Расписание QStash (cron, раз в 10 минут с 09:00 до 01:59 по
 // Минску) дёргает /api/internal-jobs?job=roomReminders. Задание смотрит брони
 // комнаты на сегодня: у каждой брони гостей, до начала которой осталось
 // 90 минут или меньше, ищет, кто в смене комнаты (roomshifts:<date>, см.
@@ -30,9 +30,11 @@ import { getActorsMap } from './_reminders.js';
 export const ROOM_REMINDER_LEAD_MINUTES = 90;
 export const ROOM_SHIFT_SLOTS = ['room-1', 'room-2'];
 const SCHEDULE_ID = 'room-reminders';
-// QStash считает cron в UTC: 06:00–18:59 UTC = 09:00–21:59 по Минску
-// (сеансы комнаты 10:30–22:40, напоминание за 1,5 часа).
-const SCHEDULE_CRON = '*/10 6-18 * * *';
+// QStash считает cron в UTC: 06:00–22:59 UTC = 09:00–01:59 по Минску.
+// 27.12.2026: продлено до 02:00 ночи (было до 22:00) — то же задание теперь
+// напоминает о непроведённых сверках (api/_sverkareminders.js), а поздние
+// игры и брони комнаты заканчиваются после полуночи.
+const SCHEDULE_CRON = '*/10 6-22 * * *';
 
 const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 const WD = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
@@ -138,7 +140,7 @@ export async function ensureRoomReminderSchedule({ force = false } = {}) {
   const siteUrl = process.env.SITE_URL;
   const secret = process.env.REMINDER_WEBHOOK_SECRET;
   if (!token || !siteUrl || !secret) return { ok: false, reason: 'not-configured' };
-  if (!force && (await kv('get', 'roomremsched:v1'))) return { ok: true, skipped: true };
+  if (!force && (await kv('get', 'roomremsched:v2'))) return { ok: true, skipped: true };
   const destination = `${siteUrl.replace(/\/$/, '')}/api/internal-jobs?job=roomReminders`;
   try {
     const r = await fetch(`https://qstash.upstash.io/v2/schedules/${destination}`, {
@@ -154,7 +156,7 @@ export async function ensureRoomReminderSchedule({ force = false } = {}) {
     });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) { console.error('QStash schedule failed:', data); return { ok: false, error: data }; }
-    await kv('set', 'roomremsched:v1', '1', 'EX', 6 * 24 * 3600);
+    await kv('set', 'roomremsched:v2', '1', 'EX', 6 * 24 * 3600);
     return { ok: true, scheduleId: data.scheduleId || SCHEDULE_ID };
   } catch (err) {
     console.error('QStash недоступен:', err);
