@@ -20,6 +20,12 @@
   ],
   "headers": [
     {
+      "source": "/assets/(hero|depth|loonyroom/3d)/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=604800, stale-while-revalidate=2592000" }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         { "key": "X-Content-Type-Options", "value": "nosniff" },

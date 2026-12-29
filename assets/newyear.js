@@ -284,7 +284,7 @@
     });
     var hero = document.querySelector('.hero');
     addDrift(hero);
-    var anchor = document.querySelector('.hero .case-tag') || document.querySelector('.hero .kicker') || document.querySelector('.hero h1');
+    var anchor = document.querySelector('.pre .case-tag') || document.querySelector('.hero .case-tag') || document.querySelector('.hero .kicker') || document.querySelector('.hero h1');
     addGreeting(anchor);
     startSnow();
   }

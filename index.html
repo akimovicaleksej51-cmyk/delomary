@@ -883,7 +883,7 @@
   @media (prefers-reduced-motion: reduce){ .hero-flicker{animation:none;} }
 
   /* ---------- hero: glitch-появление заголовка (один раз, не бесит) ---------- */
-  .hero h1{position:relative;}
+  .hero h1, .pre h1{position:relative;}
   .hero h1.glitching::before, .hero h1.glitching::after{
     content:attr(data-text); position:absolute; left:0; top:0; width:100%;
     overflow:hidden; color:var(--paper); background:transparent;
@@ -1108,10 +1108,10 @@
   .nav-toggle[aria-expanded="true"] i:nth-child(4){top:23px; transform:rotate(-45deg);}
 
   /* ---------- hero ---------- */
-  .hero h1 .gl{position:relative; display:inline-block;}
-  .hero h1 .gl-a, .hero h1 .gl-b{position:absolute; inset:0; pointer-events:none; opacity:0;}
-  .hero h1 .gl-a{color:#ff3d54;}
-  .hero h1 .gl-b{color:#38d9ff;}
+  .pre h1 .gl{position:relative; display:inline-block;}
+  .pre h1 .gl-a, .pre h1 .gl-b{position:absolute; inset:0; pointer-events:none; opacity:0;}
+  .pre h1 .gl-a{color:#ff3d54;}
+  .pre h1 .gl-b{color:#38d9ff;}
   .hero h1.glitching::before, .hero h1.glitching::after{display:none;}
   .stat-strip{gap:12px;}
   .stat{border-radius:var(--r-md); background:rgba(10,10,10,.5); border:1px solid var(--soft); padding:16px 20px; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);}
@@ -1432,10 +1432,14 @@
   Для Google Analytics (GA4) — вставьте код с analytics.google.com, он
   начинается с <script async src="https://www.googletagmanager.com/gtag/js?id=G-XXXXXXX">.
 -->
-<!-- 13.11.2026: 3D и анимации первого экрана, галереи и карточек (только оформление) -->
-<link rel="stylesheet" href="/assets/css/fx3d.css">
+<!-- 30.12.2026: первый экран — 3D-папка, дальше пролёт по фотографиям (вместо «Что вас ждёт» и ленты кадров) -->
+<link rel="preload" as="image" type="image/webp" href="/assets/hero/first.webp" media="(min-aspect-ratio: 9/10)" fetchpriority="high">
+<link rel="preload" as="image" type="image/webp" href="/assets/hero/first-m.webp" media="(max-aspect-ratio: 9/10)" fetchpriority="high">
+<link rel="stylesheet" href="/assets/css/flight.css">
+<noscript><style>.fl{height:auto!important}.fl-cap{position:relative;visibility:visible;opacity:1}.key,.fl-hint{display:none}</style></noscript>
 </head>
-<body>
+<body class="home-fx">
+<div class="fl-glow" aria-hidden="true"></div>
 <div id="progress"></div>
 <div id="grainOverlay" aria-hidden="true"></div>
 <div id="ambientBg" aria-hidden="true">
@@ -1448,7 +1452,7 @@
     <div class="nav-right">
       <nav class="nav-links">
         <a href="#about">О квесте</a>
-        <a href="#gallery">Кадры</a>
+        <a href="#story">Кадры</a>
         <a href="#booking">Бронь</a>
         <a href="/loonyroom">Комната отдыха</a>
         <a href="#reviews">Отзывы</a>
@@ -1466,7 +1470,7 @@
   </div>
   <nav class="mobile-menu" id="mobileMenu">
     <a href="#about">О квесте</a>
-    <a href="#gallery">Кадры</a>
+    <a href="#story">Кадры</a>
     <a href="#booking">Бронь</a>
     <a href="/loonyroom">Комната отдыха</a>
     <a href="#reviews">Отзывы</a>
@@ -1484,14 +1488,14 @@
 
 <div id="top"></div>
 
-<section class="hero" id="about">
-  <div class="hero-bg">
-    <video class="hero-video" autoplay muted loop playsinline preload="auto" poster="assets/photo-exit-light.jpg">
-      <source src="assets/hero-loop.webm" type="video/webm">
-      <source src="assets/hero-loop.mp4" type="video/mp4">
-    </video>
-  </div>
-  <div class="wrap">
+<!-- ПРОЛЁТ. Тексты сцен — в блоках .fl-cap ниже, их можно править прямо здесь.
+     Кадры и свет — assets/js/flight-home.js, движение — assets/js/flight.js. -->
+<section class="fl" id="about" aria-label="Квест «Дело Мэри»">
+<div id="story" style="position:absolute;top:0"></div>
+<div class="fl-stage"><canvas class="fl-gl" aria-hidden="true"></canvas><div class="fl-scrim"></div>
+<picture class="seq-poster"><source media="(max-aspect-ratio: 9/10)" srcset="/assets/hero/first-m.webp"><img src="/assets/hero/first.webp" alt="Папка «Дело Мэри» с грифом «Секретно», свеча и ключ на столе" fetchpriority="high" width="1920" height="1080"></picture>
+<canvas class="seq" aria-hidden="true"></canvas><div class="flame" aria-hidden="true"></div><div class="torch" aria-hidden="true"></div>
+<div class="fl-cap pre"><div class="in">
     <div class="case-tag"><span>клиника «дредвуд» · 1960-е</span></div>
     <h1 data-text="Дело Мэри">Дело Мэри</h1>
     <div class="hero-mark">Скажи им, что я здесь</div>
@@ -1520,29 +1524,15 @@
       <a href="#booking" class="btn btn-solid">Забронировать сеанс</a>
       <a href="#location" class="btn btn-ghost">ул. Октябрьская, 16к23</a>
     </div>
-  </div>
-  <div class="hero-flicker" aria-hidden="true"></div>
-  <div class="hero-scroll" aria-hidden="true"></div>
-</section>
-
-<section id="story" class="reveal">
-  <div class="wrap">
-    <div class="eyebrow">материалы дела</div>
-    <div class="about-grid">
-      <div>
-        <h2>Что вас ждёт</h2>
-        <p class="lead-scroll">Дредвуд принимает вас как практикантов — тех, кто ещё не разучился видеть в пациенте человека, а не строчку в архиве. Пока другие врачи заполняют карты, вы слышите то, что все давно перестали слушать.</p>
-        <p>Кто-то в этих стенах хочет, чтобы правда осталась похоронена в подвале с документами. У вас есть час, чтобы решить: закрыть дело — или открыть его заново.</p>
-        <div class="tags">
-          <span class="tag">страшный квест</span>
-          <span class="tag">психбольница</span>
-          <span class="tag">классический сюжет</span>
-          <span class="tag">атмосферный хоррор без скримеров</span>
-        </div>
-      </div>
-      <figure class="about-photo"><picture><source srcset="assets/photo-doctors.webp" type="image/webp"><img src="assets/photo-doctors.jpg" alt="Практиканты клиники Дредвуд" loading="lazy"></picture><figcaption>Практиканты клиники «Дредвуд»</figcaption></figure>
-    </div>
-  </div>
+</div></div>
+<div class="fl-cap"><div class="in"><h2>Добро пожаловать в Дредвуд</h2><p>1960-е, психиатрическая клиника. Дверь за вами уже закрылась.</p></div></div>
+<div class="fl-cap"><div class="in"><span class="scr">материалы дела</span><h2>Вы — практиканты</h2><p>Дредвуд принимает вас как тех, кто ещё не разучился видеть в пациенте человека, а не строчку в архиве.</p></div></div>
+<div class="fl-cap r"><div class="in"><h2>Пациентка Мэри</h2><p>Пока другие врачи заполняют карты, вы слышите то, что все давно перестали слушать.</p></div></div>
+<div class="fl-cap"><div class="in"><h2>Правда в подвале</h2><p>Кто-то в этих стенах хочет, чтобы правда осталась похоронена вместе с документами.</p></div></div>
+<div class="fl-cap r"><div class="in"><h2>Кто здесь болен?</h2><p>Пациентка — или система, которая её удерживает.</p></div></div>
+<div class="fl-cap"><div class="in"><h2>У вас есть час</h2><p>Закрыть дело — или открыть его заново.</p></div></div>
+<div class="fl-cap r"><div class="in"><h2>Скажи им, что я&nbsp;здесь</h2><p>Команда от 1 до 6 человек, игрокам от 12 лет. Страх держится на истории и атмосфере, а не на резких скримерах.</p><div class="fl-cta"><a href="#booking" class="btn btn-solid">Выбрать день</a></div></div></div>
+<div class="fl-rail" role="group" aria-label="Сцены"></div><div class="fl-hint" aria-hidden="true"><span>листайте, чтобы открыть</span><i></i></div></div>
 </section>
 
 <div id="lightbox">
@@ -1552,36 +1542,11 @@
   <button class="lb-btn lb-next" id="lightboxNext" aria-label="Следующее фото">›</button>
 </div>
 
-<section id="gallery" class="reveal">
-  <div class="wrap">
-    <div class="eyebrow">кадры со съёмок</div>
-    <div class="gal-head">
-      <h2>Внутри Дредвуда</h2>
-      <div class="gal-ctrl">
-        <button type="button" class="gal-btn" id="galPrev" aria-label="Предыдущий кадр"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
-        <span class="gal-count" id="galCount"><b>1</b> / 8</span>
-        <button type="button" class="gal-btn" id="galNext" aria-label="Следующий кадр"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
-      </div>
-    </div>
-    <p class="gallery-hint">Листайте ленту в сторону, нажмите на кадр — откроется просмотр с переключением стрелками.</p>
-    <div class="gallery-grid">
-      <figure><picture><source srcset="assets/photo-hallway-chase.webp" type="image/webp"><img src="assets/photo-hallway-chase.jpg" alt="Коридор клиники Дредвуд" loading="lazy"></picture></figure>
-      <figure><picture><source srcset="assets/photo-actor-grab.webp" type="image/webp"><img src="assets/photo-actor-grab.jpg" alt="Актёр в образе пациентки" loading="lazy"></picture></figure>
-      <figure><picture><source srcset="assets/photo-under-light.webp" type="image/webp"><img src="assets/photo-under-light.jpg" alt="Мэри под лампой" loading="lazy"></picture></figure>
-      <figure><picture><source srcset="assets/photo-piano.webp" type="image/webp"><img src="assets/photo-piano.jpg" alt="Мэри играет на пианино" loading="lazy"></picture></figure>
-      <figure><picture><source srcset="assets/photo-armchair.webp" type="image/webp"><img src="assets/photo-armchair.jpg" alt="Мэри в кресле" loading="lazy"></picture></figure>
-      <figure><picture><source srcset="assets/photo-corner-cry.webp" type="image/webp"><img src="assets/photo-corner-cry.jpg" alt="Пациентка в палате" loading="lazy"></picture></figure>
-      <figure><picture><source srcset="assets/photo-exit-light.webp" type="image/webp"><img src="assets/photo-exit-light.jpg" alt="Коридор с выходом" loading="lazy"></picture></figure>
-      <figure><picture><source srcset="assets/photo-doctors.webp" type="image/webp"><img src="assets/photo-doctors.jpg" alt="Врачи клиники Дредвуд" loading="lazy"></picture></figure>
-    </div>
-  </div>
-</section>
-
 <section id="booking" class="reveal">
   <div class="wrap">
     <div class="eyebrow">форма приёма</div>
     <h2>Забронировать дело</h2>
-    <div class="intake">
+    <div class="zoomin intake">
       <div class="intake-head">
         <div>
           <h3>Дредвуд ждёт новую смену врачей</h3>
@@ -1654,27 +1619,18 @@
   </div>
 </div>
 
-<section id="loonyroom" class="reveal">
-  <div class="wrap">
-    <!-- 03.10.2026: Loony Room теперь открыт для брони — у комнаты своя
-         отдельная страница (/loonyroom), вся карточка ведёт туда. Старая
-         заглушка «скоро» с подпиской на e-mail убрана. -->
-    <a class="classified room-promo" href="/loonyroom">
-      <div class="rp-text">
-      <span class="tape">новое · бронь открыта</span>
-      <h3>Loony Room — комната отдыха в аренду</h3>
-      <p>После квеста дело не обязательно закрывать сразу. Отдельная комната для дня рождения, корпоратива или посиделок с командой: караоке, проектор, две PlayStation 4, Just Dance, сцена и стол для застолья.</p>
-      </div>
-      <div class="room-feats">
-        <div><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></svg>Караоке и проектор</div>
-        <div><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12a4 4 0 0 1 4 4v1a4 4 0 0 1-7 2.6L14 14h-4l-1 1.6A4 4 0 0 1 2 13v-1a4 4 0 0 1 4-4z"/><path d="M7 10.5v3M5.5 12h3"/></svg>2 × PlayStation 4 · Just Dance</div>
-        <div><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16.5c3.5 2.2 16.5 2.2 20 0"/><path d="M5.2 16 7 7.4c.3-1.3 1.7-1.8 2.8-1.1L12 7.7l2.2-1.4c1.1-.7 2.5-.2 2.8 1.1L18.8 16"/></svg>Мафия или Бункер с ведущим</div>
-        <div class="y"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>от 70 Br в час</div>
-      </div>
-      <span class="btn btn-solid room-promo-btn">Смотреть комнату →</span>
-    </a>
-  </div>
-</section>
+<!-- КОМНАТА: 3D-модель по фотографиям, свет переключается, дальше — настоящие фото -->
+<section class="fl" id="loonyroom" aria-label="Loony Room — комната отдыха в аренду"><div class="fl-stage"><canvas class="fl-gl" aria-hidden="true"></canvas><div class="fl-scrim"></div>
+<div class="fl-cap plain" style="--ox:50%"><div class="rm-head"><h2>Loony Room</h2><p>Комната для праздника, где всё уже есть: караоке, проектор, две PlayStation 4, сцена и стол для застолья.</p></div>
+<button type="button" class="hot" data-u=".18" data-v=".50" data-mu=".60" data-mv=".66" data-go="4">Стол</button><button type="button" class="hot" data-u=".466" data-v=".30" data-mu=".27" data-mv=".44" data-go="2">Сцена и караоке</button><button type="button" class="hot" data-u=".71" data-v=".22" data-mu=".31" data-mv=".30" data-go="1">ТВ и PlayStation</button><button type="button" class="hot" data-u=".905" data-v=".37" data-mu=".63" data-mv=".26" data-go="3">Проектор</button>
+<div class="rm-foot"><div class="lights" role="group" aria-label="Свет в комнате"><button type="button" aria-pressed="true" style="--c:#4a3cff">Синий</button><button type="button" aria-pressed="false" style="--c:#ff2fa0">Розовый</button><button type="button" aria-pressed="false" style="--c:#ffa23a">Тёплый</button></div></div></div>
+<div class="fl-cap"><div class="in"><h2>Всё в одной комнате</h2><p>ТВ, две PlayStation 4, Just Dance на четыре контроллера и пуфы, из которых не хочется вставать.</p></div></div>
+<div class="fl-cap"><div class="in"><h2>Сцена и караоке</h2><p>Два микрофона, колонки и подсветка. Она же фотозона.</p></div></div>
+<div class="fl-cap"><div class="in"><h2>Проектор</h2><p>Фильмы, клипы, игры и ваши видео на большом экране.</p></div></div>
+<div class="fl-cap"><div class="in"><h2>Стол на компанию</h2><p>До 10 гостей. Холодильник, микроволновка и посуда уже на месте. От 70 Br за час.</p><div class="fl-cta"><a href="/loonyroom" class="btn btn-solid">Смотреть комнату</a></div></div></div>
+<div class="fl-rail" role="group" aria-label="Виды комнаты"></div>
+<div class="key" aria-hidden="true"><svg viewBox="-500 -500 1000 1000" preserveAspectRatio="xMidYMid slice"><path fill="#050505" fill-rule="evenodd"/><path fill="none" stroke="#c9942a" stroke-linejoin="round"/></svg><p>После квеста загляните сюда</p></div>
+</div></section>
 
 <section id="faq" class="reveal">
   <div class="wrap">
@@ -1709,7 +1665,7 @@
       <div class="badge">Топ-5 квеструмов Минска</div>
       <div class="badge">Топ-20 общего рейтинга</div>
     </div>
-    <div class="rating-block">
+    <div class="zoomin rating-block">
       <div class="rating-hero">
         <div class="gauge" id="gauge">
           <svg viewBox="0 0 300 220" aria-hidden="true"><defs><linearGradient id="gaugeGrad" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#8a6a15"/><stop offset="1" stop-color="#F5C518"/></linearGradient></defs><g id="gaugeNotches"></g></svg>
@@ -1732,17 +1688,17 @@
     <div class="eyebrow">показания свидетелей</div>
     <h2>Что говорят те, кто уже был в Дредвуде</h2>
     <div class="reviews-grid">
-      <div class="review">
+      <div class="zoomin review">
         <div class="rv-head"><span class="rv-ava">Е</span><div style="min-width:0"><div class="rv-name">Елизавета</div><div class="rv-src">отзыв на ExtraReality</div></div><span class="rv-score">10.0</span></div>
         <div class="rv-stars" aria-hidden="true">★★★★★</div>
         <p>Очень атмосферно: загадки логичные, всё продумано до мелочей, а лёгкий холодок по спине только добавляет эмоций от игры.</p>
       </div>
-      <div class="review">
+      <div class="zoomin review">
         <div class="rv-head"><span class="rv-ava">A</span><div style="min-width:0"><div class="rv-name">aleksandraserko</div><div class="rv-src">отзыв на ExtraReality</div></div><span class="rv-score">10.0</span></div>
         <div class="rv-stars" aria-hidden="true">★★★★★</div>
         <p>Боялись, смеялись, разгадывали — эмоции через край. Атмосфера психиатрической клиники передана на все сто, актёры играют без права на ошибку.</p>
       </div>
-      <div class="review">
+      <div class="zoomin review">
         <div class="rv-head"><span class="rv-ava">K</span><div style="min-width:0"><div class="rv-name">Kristina</div><div class="rv-src">отзыв на ExtraReality</div></div><span class="rv-score">10.0</span></div>
         <div class="rv-stars" aria-hidden="true">★★★★★</div>
         <p>Впечатлил антураж и полное погружение в игру актёров — а загадки логичны и вписаны в сюжет так, что не выбиваются из истории.</p>
@@ -1782,7 +1738,7 @@
          положите под теми же тремя именами (how-to-get-here.mp4,
          how-to-get-here.webm, how-to-get-here-poster.jpg) поверх старых
          через GitHub — менять разметку не придётся. -->
-    <div class="howto-video-block">
+    <div class="zoomin howto-video-block">
       <div class="sub-label" style="margin-bottom:6px;">Видео — маршрут от метро «Первомайская»</div>
       <p class="howto-video-note">Прошли и сняли на камеру реальную дорогу от выхода из метро до дверей квеста — чтобы вы точно не заблудились.</p>
       <div class="video-frame video-frame-wide">
@@ -1900,7 +1856,7 @@
           const score = r.rating != null ? Number(r.rating) : null;
           const stars = score != null ? Math.max(1, Math.min(5, Math.round(score / 2))) : 5;
           return `
-          <div class="review">
+          <div class="zoomin review">
             <div class="rv-head"><span class="rv-ava">${escapeHtml(name.trim().charAt(0).toUpperCase() || 'Г')}</span><div style="min-width:0"><div class="rv-name">${escapeHtml(name)}</div><div class="rv-src">отзыв на ExtraReality</div></div><span class="rv-score">${score != null ? score.toFixed(1) : '—'}</span></div>
             <div class="rv-stars" aria-hidden="true">${'★'.repeat(stars)}</div>
             <p>${escapeHtml(r.text)}</p>
@@ -2768,7 +2724,7 @@
     }
 
     // --- Глитч-эффект на заголовке "Дело Мэри" ----------------------------
-    const heroTitle = document.querySelector('.hero h1[data-text]');
+    const heroTitle = document.querySelector('.pre h1[data-text]');
     if(heroTitle && !reduceMotion){
       const glitch = () => {
         heroTitle.classList.add('glitching');
@@ -2824,7 +2780,8 @@
      Next.js/npm-пакетов. Ничего не собирает и не отправляет, пока в панели
      Vercel не включена сама аналитика (Project → Analytics → Enable). -->
 <script defer src="/assets/js/fx.js"></script>
-<script defer src="/assets/js/fx3d.js"></script>
+<script defer src="/assets/js/flight.js"></script>
+<script defer src="/assets/js/flight-home.js"></script>
 <script>
 /* 06.10.2026 — редизайн: интерактив и анимации (Motion + anime.js из assets/js/fx.js).
    Всё, что не требует библиотек (шкала рейтинга, карусель, меню, нижняя
@@ -2919,7 +2876,7 @@
     const A = LG.anime;
 
     // Заголовок: «расшифровка дела» (anime.js scrambleText) + редкие сбои-глитчи (по мотивам Kokonut glitch-text)
-    const h1 = $('.hero h1');
+    const h1 = $('.pre h1');
     if (h1){
       const t = h1.textContent.trim();
       h1.innerHTML = '<span class="gl"><span class="gl-t">' + t + '</span><span class="gl-a" aria-hidden="true">' + t + '</span><span class="gl-b" aria-hidden="true">' + t + '</span></span>';
@@ -2944,7 +2901,7 @@
     }
 
     // Заголовки секций: слова «выезжают» из-под маски (Kokonut swoosh-text)
-    $$('section h2').forEach((h) => {
+    $$('section:not(.fl) h2').forEach((h) => {
       const words = h.textContent.trim().split(/\s+/);
       h.innerHTML = words.map((w) => '<span class="w"><span>' + w + '</span></span>').join(' ');
       inView(h, () => { animate($$('.w > span', h), { y: ['110%', '0%'] }, { delay: stagger(0.06), duration: 0.75, ease: [0.2, 0.9, 0.25, 1] }); }, { amount: 0.6 });
