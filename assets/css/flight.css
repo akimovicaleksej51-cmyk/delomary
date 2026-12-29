@@ -98,7 +98,7 @@ section.fl{position:relative;z-index:2;padding:0;background:#000}
 .fx-lite .fl-hint i,.fx-lite .hot::before{animation:none}
 
 /* ---------- главная: бронь и остальные блоки в новом свете ---------- */
-.home-fx header{position:fixed;left:0;right:0;background:linear-gradient(180deg,rgba(0,0,0,.84),rgba(0,0,0,.4));border-bottom-color:color-mix(in srgb,var(--amb) 45%,transparent)}
+.home-fx header{position:fixed!important;left:0;right:0;background:linear-gradient(180deg,rgba(0,0,0,.84),rgba(0,0,0,.4));border-bottom-color:color-mix(in srgb,var(--amb) 45%,transparent)}
 .home-fx .brand img{height:62px}
 .home-fx section:not(.fl){z-index:2}
 .home-fx #booking{background:transparent;border:0;overflow:clip}
