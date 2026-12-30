@@ -170,3 +170,4 @@ section.fl{position:relative;z-index:2;padding:0;background:#000}
 @media(min-width:861px){.game.pic{min-height:500px}}
 .game.pic img{-webkit-mask:linear-gradient(#000 58%,transparent 98%);mask:linear-gradient(#000 58%,transparent 98%)}
 .home-fx header,.room-fx header,.intake,.review{transition:border-color 1s}
+.seq-poster img{color:transparent}

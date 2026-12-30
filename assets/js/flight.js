@@ -29,10 +29,13 @@ const isTall=()=>innerWidth/innerHeight<.9;
 
 /* ---- очередь загрузки: на телефонах картинки распаковываются по одной (iPhone не любит пачками) ---- */
 const queue=[];let busy=0;const LANES=COARSE?2:4;
-function fetchImg(url,pri){return new Promise((ok,no)=>{const job={url,ok,no};pri?queue.unshift(job):queue.push(job);pump();});}
+function fetchImg(url,pri){if(failed(url))return Promise.reject(new Error(url));return new Promise((ok,no)=>{const job={url,ok,no};pri?queue.unshift(job):queue.push(job);pump();});}
+/* файл не пришёл: повторяем не чаще раза в 4 с, 12 с и больше не трогаем — чтобы не долбить сервер по кругу */
+const fails={},FBK=[0,4e3,12e3];
+function failed(u){const f=fails[u];return!!f&&(f.n>2||Date.now()-f.t<FBK[f.n]);}
 function pump(){while(busy<LANES&&queue.length){const j=queue.shift();busy++;const im=new Image();im.decoding='async';
   const done=()=>{busy--;pump();};
-  im.onload=()=>{(im.decode?im.decode():Promise.resolve()).catch(()=>{}).then(()=>{j.ok(im);done();});};im.onerror=()=>{j.no(new Error(j.url));done();};im.src=j.url;}}
+  im.onload=()=>{(im.decode?im.decode():Promise.resolve()).catch(()=>{}).then(()=>{j.ok(im);done();});};im.onerror=()=>{fails[j.url]={n:(fails[j.url]?fails[j.url].n:0)+1,t:Date.now()};j.no(new Error(j.url));done();};im.src=j.url;}}
 
 /* ---- указатель: мышь, палец (фонарик под пальцем) или наклон телефона ---- */
 const P={x:0,y:0,tx:0,ty:0,on:0};
