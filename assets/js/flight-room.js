@@ -41,7 +41,9 @@ tallQ.addEventListener&&tallQ.addEventListener('change',()=>{Object.assign(s0,mo
 /* ---- цвет блоков, меню ---- */
 const amb={inside:'#6a3bff',games:'#d0182a',prices:'#e0901a','room-booking':'#c32bff'};
 if('IntersectionObserver'in window){const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)de.style.setProperty('--amb',amb[e.target.id]);}),{rootMargin:'-45% 0px -45% 0px'});Object.keys(amb).forEach(k=>{const e=document.getElementById(k);e&&io.observe(e);});}
+function jump(id){const el=document.getElementById(id);de.style.scrollBehavior='auto';if(id==='top')scrollTo(0,0);else if(el)el.scrollIntoView({behavior:'instant'});de.style.scrollBehavior='';}
 document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href^="#"]');if(!a)return;const id=a.getAttribute('href').slice(1)||'top',el=document.getElementById(id);if(!el)return;e.preventDefault();
-  lightsOut(()=>{de.style.scrollBehavior='auto';if(id==='top')scrollTo(0,0);else el.scrollIntoView({behavior:'instant'});de.style.scrollBehavior='';try{history.replaceState(null,'','#'+id);}catch(_){}});},true);
+  lightsOut(()=>{jump(id);try{history.replaceState(null,'','#'+id);}catch(_){}});},true);
+landOn(jump);
 window.__f=[fa,fb];
 })();

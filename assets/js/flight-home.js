@@ -61,6 +61,6 @@ function jump(id){const de=document.documentElement;de.style.scrollBehavior='aut
   if(id==='loonyroom')fb.goto(0,true);else if(id==='story'||id==='gallery')fa.goto(1,true);else if(id==='top'||id==='about')scrollTo(0,0);else{const e=document.getElementById(id);e&&e.scrollIntoView({behavior:'instant'});}
   de.style.scrollBehavior='';}
 document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href^="#"]');if(!a||e.defaultPrevented&&0)return;const id=a.getAttribute('href').slice(1)||'top';if(!document.getElementById(id))return;e.preventDefault();lightsOut(()=>{jump(id);try{history.replaceState(null,'','#'+id);}catch(_){}});},true);
-if(/^#(loonyroom|story|gallery)$/.test(location.hash))setTimeout(()=>jump(location.hash.slice(1)),60);
+landOn(jump);
 window.__f=[fa,fb];
 })();

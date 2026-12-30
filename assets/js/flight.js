@@ -146,7 +146,7 @@ window.Flight=function(root,shots,opt){
       const G=geo(shots[k]),h=G.S[2]*H(),w=h*G.S[3],x=W()/2+G.O[0]*H()-G.S[0]*w,y=H()/2-G.O[1]*H()-G.S[1]*h;
       const z=REDUCED?1:k===i?1+Math.max(0,u)*.34:k===i+1?mix(.9,1,m):1, op=k===i?1-ss(.08,.58,m):k===i+1?ss(.42,.95,m):0;
       if(L.g!==w+'|'+x){L.g=w+'|'+x;L.d.style.cssText+=';width:'+w+'px;height:'+h+'px;transform-origin:'+(G.S[0]*100)+'% '+(G.S[1]*100)+'%';}
-      L.d.style.transform='translate3d('+x.toFixed(1)+'px,'+y.toFixed(1)+'px,0) scale('+z.toFixed(4)+')';L.d.style.opacity=op.toFixed(3);L.d.classList.toggle('soft',!shots[k].full);});
+      L.d.style.transform='translate3d('+x.toFixed(1)+'px,'+y.toFixed(1)+'px,0) scale('+z.toFixed(4)+')';L.d.style.opacity=op.toFixed(3);L.d.classList.toggle('soft',!shots[k].full&&(shots[k].edge||.14)>.05);});
   }
 
   /* ---------- раскладка кадра: h — высота фото в экранах, fx/fy — куда летим, ox/oy — где это место на экране ---------- */
@@ -225,6 +225,15 @@ window.lightsOut=function(go,leave){
 };
 window.lightsOn=function(){if(!dark){dark=document.createElement('div');dark.className='fl-dark';document.body.append(dark);}if(REDUCED||!dark.animate)return;
   dark.animate([{opacity:1},{opacity:1,offset:.3},{opacity:.35,offset:.55},{opacity:.6,offset:.7},{opacity:0}],{duration:760,fill:'forwards'});};
+/* между страницами сайта — тем же приёмом: гаснет здесь, зажигается там */
+document.addEventListener('click',e=>{if(e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;const a=e.target.closest&&e.target.closest('a[href]');if(!a||a.target||a.origin!==location.origin)return;
+  const pth=a.pathname.replace(/\/$/,'')||'/';if((pth!=='/'&&pth!=='/loonyroom')||pth===(location.pathname.replace(/\/$/,'')||'/'))return;
+  e.preventDefault();try{sessionStorage.setItem('flDark','1');}catch(_){}const go=()=>{location.href=a.href;};window.lightsOut(go,true);});
+addEventListener('pageshow',e=>{if(e.persisted&&dark){dark.getAnimations&&dark.getAnimations().forEach(x=>x.cancel());dark.style.opacity=0;}});
+try{if(sessionStorage.getItem('flDark')){sessionStorage.removeItem('flDark');window.lightsOn();}}catch(_){}
+/* ссылка сразу на блок (/#booking): высоты пролёта появляются после скриптов, поэтому доводим сами */
+window.landOn=function(jump){const id=decodeURIComponent(location.hash.slice(1));if(!id)return;let moved=false;const stop=()=>{moved=true;};['wheel','touchstart','keydown'].forEach(t=>addEventListener(t,stop,{once:true,passive:true}));
+  const go=()=>{if(!moved)jump(id);};go();setTimeout(go,250);document.readyState==='complete'?0:addEventListener('load',()=>setTimeout(go,60));};
 window.buzz=function(ms){try{COARSE&&nav.vibrate&&nav.vibrate(ms||8);}catch(e){}};
 /* точки-сцены сбоку */
 window.flightRail=function(root,get,names){const b=root.querySelector('.fl-rail');names.forEach((n,i)=>{const x=document.createElement('button');x.type='button';x.title=n;x.setAttribute('aria-label',n);x.onclick=()=>get().goto(i);b.append(x);});return i=>[...b.children].forEach((x,k)=>x.setAttribute('aria-current',k===i));};
