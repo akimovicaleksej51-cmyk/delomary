@@ -99,13 +99,16 @@ window.Flight=function(root,shots,opt){
   opt=opt||{};
   const N=shots.length, IN=opt.intro||0, HOLD=opt.hold==null?.55:opt.hold;
   const stage=root.querySelector('.fl-stage'), cv=root.querySelector('canvas.fl-gl'), caps=[...root.querySelectorAll('.fl-cap:not(.pre)')];
-  const H=()=>stage.clientHeight||innerHeight, W=()=>stage.clientWidth||innerWidth, asp=()=>W()/H();
+  // размеры меряем только при изменении: чтение раскладки на каждом кадре дорого для слабых телефонов
+  let sw=0,sh=0,rh=0,rtop=0;const measure=()=>{sw=stage.clientWidth||innerWidth;sh=stage.clientHeight||innerHeight;rh=root.offsetHeight;rtop=root.getBoundingClientRect().top+scrollY;caps.forEach(c=>{c._h=0;});};
+  const H=()=>sh, W=()=>sw, asp=()=>sw/sh;
   const setH=()=>{root.style.height='calc(var(--lvh,1vh)*'+(100+(IN+N-1+HOLD)*(isTall()?(opt.perTall||opt.per):opt.per)).toFixed(0)+')';};
   setH();
-  const per=()=>(root.offsetHeight-H())/(IN+N-1+HOLD);
+  const per=()=>(rh-sh)/(IN+N-1+HOLD);measure();
+  if(window.ResizeObserver){const ro=new ResizeObserver(measure);ro.observe(stage);ro.observe(root);ro.observe(document.body);}
   let lightTo=0,lightFrom=0,lightK=1,cur=-1,alive=false,shown=0,first=true,vel=0,lt=0,lastMove=0,skip=0,pan=0,tor=0;
   const api={root,shots,IN,HOLD,p:-IN,view:null,setLight(i){lightTo=i;kick();},toLite,
-    goto(i,jump){const r=root.getBoundingClientRect();scrollTo({top:scrollY+r.top+per()*(IN+i+(i?.12:.02)),behavior:jump||REDUCED?'instant':'smooth'});if(jump)first=true;}};
+    goto(i,jump){measure();const r=root.getBoundingClientRect();scrollTo({top:scrollY+r.top+per()*(IN+i+(i?.12:.02)),behavior:jump||REDUCED?'instant':'smooth'});if(jump)first=true;}};
   const src=x=>x.lights?x.lights[lightFrom]:x.c;
 
   /* ---------- WebGL ---------- */
@@ -142,7 +145,7 @@ window.Flight=function(root,shots,opt){
   function liteImg(i){const L=lite[i],s=shots[i];if(!s)return;const k=lightTo,u=s.lights?s.lights[k]:s.c;if(L.k===k&&L.im)return;L.k=k;
     fetchImg(u,true).then(im=>{if(L.k!==k)return;const x=im.cloneNode();x.alt='';const old=L.im;L.im=x;L.w=im.naturalWidth;L.h=im.naturalHeight;x.style.opacity=old?0:1;L.d.append(x);if(old){requestAnimationFrame(()=>requestAnimationFrame(()=>{x.style.opacity=1;}));setTimeout(()=>old.remove(),700);}kick();}).catch(()=>{L.k=-1;});}
   function drawLite(g,i,u,m){
-    lite.forEach((L,k)=>{const near=k>=i-1&&k<=i+1;L.d.style.display=near?'':'none';if(!near)return;liteImg(k);if(!L.im)return;
+    lite.forEach((L,k)=>{const near=k>=i-1&&k<=i+1;if(L.n!==near){L.n=near;L.d.style.display=near?'':'none';}if(!near)return;liteImg(k);if(!L.im)return;
       const G=geo(shots[k]),h=G.S[2]*H(),w=h*G.S[3],x=W()/2+G.O[0]*H()-G.S[0]*w,y=H()/2-G.O[1]*H()-G.S[1]*h;
       const z=REDUCED?1:k===i?1+Math.max(0,u)*.34:k===i+1?mix(.9,1,m):1, op=k===i?1-ss(.08,.58,m):k===i+1?ss(.42,.95,m):0;
       if(L.g!==w+'|'+x){L.g=w+'|'+x;L.d.style.cssText+=';width:'+w+'px;height:'+h+'px;transform-origin:'+(G.S[0]*100)+'% '+(G.S[1]*100)+'%';}
@@ -159,13 +162,14 @@ window.Flight=function(root,shots,opt){
     if(s.full&&!tall){const hw=a/(2*hh*s.asp);fx=clamp(fx-ox/(hh*s.asp),hw,Math.max(hw,1-hw))+ox/(hh*s.asp);}
     return {S:[fx,fy,hh,s.asp],O:[ox,oy]};
   }
+  Object.defineProperty(api,'capK',{get(){return sh/(caps[0]&&(caps[0]._h||(caps[0]._h=caps[0].offsetHeight))||sh);}});
   api.project=(i,u,v)=>{const g=geo(shots[i]);return [.5+(g.O[0]+(u-g.S[0])*g.S[2]*g.S[3])/asp(),.5-(g.O[1]-(v-g.S[1])*g.S[2])];};
 
   function size(){const top=FX.tier==='high'?(COARSE?2:1.5):1.1,d=Math.min(devicePixelRatio||1,top)*q*(asp()>2.1?.85:1);const w=Math.round(W()*d),h=Math.round(H()*d);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;gl.viewport(0,0,w,h);}}
   function kick(){lastMove=performance.now();}
-  new IntersectionObserver(e=>{const on=e[0].isIntersecting;if(on&&!alive){alive=true;lt=0;kick();requestAnimationFrame(frame);}else if(!on)alive=false;},{rootMargin:'20% 0px'}).observe(root);
+  new IntersectionObserver(e=>{const on=e[0].isIntersecting;if(on&&!alive){alive=true;lt=0;measure();kick();requestAnimationFrame(frame);}else if(!on)alive=false;},{rootMargin:'20% 0px'}).observe(root);
   addEventListener('scroll',kick,{passive:true});
-  let rw=innerWidth;addEventListener('resize',()=>{if(innerWidth!==rw){rw=innerWidth;const keep=api.p;setH();first=true;if(alive&&keep>-IN+.05){const r=root.getBoundingClientRect();scrollTo({top:scrollY+r.top+per()*(IN+keep),behavior:'instant'});}}kick();},{passive:true});
+  let rw=innerWidth;addEventListener('resize',()=>{if(innerWidth!==rw){rw=innerWidth;const keep=api.p;setH();measure();first=true;if(alive&&keep>-IN+.05){const r=root.getBoundingClientRect();scrollTo({top:scrollY+r.top+per()*(IN+keep),behavior:'instant'});}}kick();},{passive:true});
 
   function frame(t){
     if(!alive)return;requestAnimationFrame(frame);
@@ -173,7 +177,7 @@ window.Flight=function(root,shots,opt){
     const dt=lt?Math.min(120,t-lt):16;
     if(!forced&&lt&&gl&&!document.hidden&&!(COARSE&&idle)){if(t-lt>34)slow+=1.4;else slow=Math.max(0,slow-.5);if(slow>16){slow=0;if(q>.55)q*=.78;else if(++calmF>2)toLite();}}
     lt=t;
-    const r=root.getBoundingClientRect(),pp=per(),target=clamp(-r.top/pp,0,IN+N-1+HOLD)-IN;
+    const pp=per(),target=clamp((scrollY-rtop)/pp,0,IN+N-1+HOLD)-IN;
     shown=first||REDUCED?target:shown+(target-shown)*(1-Math.exp(-dt/(COARSE?70:110)));first=false;if(Math.abs(target-shown)<.0004)shown=target;else kick();
     vel+=(Math.min(1,Math.abs(target-shown)*1.6)-vel)*.2;
     const g=shown,i=clamp(Math.floor(g),0,N-1),u=opt.still?0:g-i,last=i===N-1;api.p=g;

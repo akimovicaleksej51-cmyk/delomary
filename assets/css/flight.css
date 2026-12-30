@@ -4,9 +4,11 @@
    адресная строка телефона может прятаться и появляться, ничего не прыгает. */
 :root{--amb:#2f7fd0;--lvh:1vh;--svh:1vh}
 @supports(height:1svh){:root{--lvh:1lvh;--svh:1svh}}
-@property --amb{syntax:'<color>';inherits:true;initial-value:#2f7fd0}
-html{transition:--amb 1.1s ease}html,body{overflow-x:clip}
-.fl-glow{position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(70vw 60vh at 8% 12%,color-mix(in srgb,var(--amb) 26%,transparent),transparent 70%),radial-gradient(60vw 70vh at 96% 88%,color-mix(in srgb,var(--amb) 20%,transparent),transparent 70%)}
+/* цвет сцены (--amb) меняется сразу; плавно — только у слоя подсветки (--g не наследуется):
+   плавная переменная на всей странице пересчитывала бы каждый элемент каждый кадр */
+@property --g{syntax:'<color>';inherits:false;initial-value:#2f7fd0}
+html,body{overflow-x:clip}
+.fl-glow{--g:var(--amb);transition:--g 1.1s ease;contain:strict;position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(70vw 60vh at 8% 12%,color-mix(in srgb,var(--g) 26%,transparent),transparent 70%),radial-gradient(60vw 70vh at 96% 88%,color-mix(in srgb,var(--g) 20%,transparent),transparent 70%)}
 section.fl{position:relative;z-index:2;padding:0;background:#000}
 .fl-stage{position:sticky;top:0;height:calc(var(--lvh)*100);overflow:hidden;background:#000}
 .fl-stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -94,7 +96,7 @@ section.fl{position:relative;z-index:2;padding:0;background:#000}
  .rm-head{top:62px}.rm-head h2{font-size:24px;margin:0}.rm-head p{display:none}.rm-foot{bottom:8px}.key p{top:12%;font-size:26px}
 }
 @media(hover:none){.torch{display:none}}
-@media(prefers-reduced-motion:reduce){.zoomin,.fl-hint i,.spot::before{animation:none}html{transition:none}}
+@media(prefers-reduced-motion:reduce){.zoomin,.fl-hint i,.spot::before{animation:none}.fl-glow{transition:none}}
 .fx-lite .fl-hint i,.fx-lite .spot::before{animation:none}
 
 /* ---------- главная: бронь и остальные блоки в новом свете ---------- */
@@ -167,3 +169,4 @@ section.fl{position:relative;z-index:2;padding:0;background:#000}
 .room-fx .promo .btn{background:rgba(0,0,0,.7)}.room-fx .promo h3{max-width:460px}@media(max-width:860px){.room-fx .promo{background:linear-gradient(180deg,rgba(5,5,5,.1),rgba(5,5,5,.92) 58%),url(/assets/hero/first-m.webp) center 0/cover;min-height:460px}}
 @media(min-width:861px){.game.pic{min-height:500px}}
 .game.pic img{-webkit-mask:linear-gradient(#000 58%,transparent 98%);mask:linear-gradient(#000 58%,transparent 98%)}
+.home-fx header,.room-fx header,.intake,.review{transition:border-color 1s}

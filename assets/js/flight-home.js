@@ -49,7 +49,7 @@ fb=Flight(B,[s0,
  r('room-2',{asp:1.3333,full:1,fx:.60,fxm:.60,fy:.40,ox:.12,oy:.03,oym:.16,l:'#2a6bff',torch:.4,fog:.3}),
  r('room-5',{asp:.75,h:1.62,hm:1.08,fx:.50,fy:.50,ox:.20,oym:.12,l:'#6a3bff',edge:.15,torch:.4,fog:.3,T:.25})
 ],{per:120,perTall:88,intro:1.05,onshot:railB,onframe:(g,api)=>{keyhole(g);
-  if(g>-.4&&g<.6){const tall=tallQ.matches;hots.forEach(h=>{const p=api.project(0,+h.dataset[tall?'mu':'u'],+h.dataset[tall?'mv':'v']);h.style.left=(p[0]*innerWidth).toFixed(1)+'px';h.style.top=(p[1]*B.querySelector('.fl-stage').clientHeight).toFixed(1)+'px';});}}});
+  if(g>-.4&&g<.6){const tall=tallQ.matches;hots.forEach(h=>{const p=api.project(0,+h.dataset[tall?'mu':'u'],+h.dataset[tall?'mv':'v']);h.style.left=(p[0]*100).toFixed(2)+'%';h.style.top=(p[1]*100*api.capK).toFixed(2)+'%';});}}});
 hots.forEach(h=>h.addEventListener('click',()=>{buzz();fb.goto(+h.dataset.go);}));
 const lb=[...B.querySelectorAll('.lights button')],lc=['#5a35ff','#ff2fa0','#ff9a3a'];
 lb.forEach((b,i)=>b.addEventListener('click',()=>{buzz(12);lb.forEach((x,k)=>x.setAttribute('aria-pressed',k===i));fb.setLight(i);s0.l=lc[i];document.documentElement.style.setProperty('--amb',lc[i]);}));

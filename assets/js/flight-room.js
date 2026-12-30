@@ -17,7 +17,7 @@ fa=Flight(A,[s0,
  r('room-2',{asp:1.3333,full:1,fx:.60,fxm:.60,fy:.40,ox:.12,oy:.03,oym:.16,l:'#2a6bff'}),
  r('room-4',{asp:1.3333,full:1,fx:.62,fxm:.60,fy:.50,ox:.12,oym:.10,l:'#ff2fa0'}),
  r('room-5',{asp:.75,h:1.62,hm:1.08,fx:.50,fy:.50,ox:.20,oym:.12,l:'#6a3bff',edge:.15,T:.25})
-],{per:115,perTall:85,onshot:rail,onframe:(g,api)=>{if(g<.6)spots.forEach(h=>{const t=T(),p=api.project(0,+h.dataset[t?'mu':'u'],+h.dataset[t?'mv':'v']);h.style.left=(p[0]*innerWidth).toFixed(1)+'px';h.style.top=(p[1]*stA.clientHeight).toFixed(1)+'px';});}});
+],{per:115,perTall:85,onshot:rail,onframe:(g,api)=>{if(g<.6)spots.forEach(h=>{const t=T(),p=api.project(0,+h.dataset[t?'mu':'u'],+h.dataset[t?'mv':'v']);h.style.left=(p[0]*100).toFixed(2)+'%';h.style.top=(p[1]*100*api.capK).toFixed(2)+'%';});}});
 spots.forEach(h=>h.addEventListener('click',()=>{buzz();fa.goto(+h.dataset.go);}));
 if(calm)fa.setLight(1);else setTimeout(()=>{fa.setLight(1);},1500);
 
