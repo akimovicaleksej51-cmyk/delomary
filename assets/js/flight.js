@@ -13,7 +13,6 @@
    Проверить вручную: ?fx=high | mid | lite
 
    Flight(section, scenes, options)   — сам пролёт
-   Sequence(canvas, options)          — ролик из кадров, которым управляет прокрутка
    lightsOut(fn)                      — «свет погас, свет зажёгся» для переходов */
 (function(){
 'use strict';
@@ -33,9 +32,18 @@ function fetchImg(url,pri){if(failed(url))return Promise.reject(new Error(url));
 /* файл не пришёл: повторяем не чаще раза в 4 с, 12 с и больше не трогаем — чтобы не долбить сервер по кругу */
 const fails={},FBK=[0,4e3,12e3];
 function failed(u){const f=fails[u];return!!f&&(f.n>2||Date.now()-f.t<FBK[f.n]);}
-function pump(){while(busy<LANES&&queue.length){const j=queue.shift();busy++;const im=new Image();im.decoding='async';
+function pump(){while(busy<LANES&&queue.length){const j=queue.shift();busy++;
   const done=()=>{busy--;pump();};
+  if(j.bmp){fetch(j.url).then(x=>{if(!x.ok)throw 0;return x.blob();}).then(b=>createImageBitmap(b,{premultiplyAlpha:'none',colorSpaceConversion:'none'}).catch(()=>createImageBitmap(b))).then(m=>{j.ok(m);done();},()=>{j.fb=1;done();fetchImg(j.url,true).then(j.ok,j.no);});continue;}
+  const im=new Image();im.decoding='async';
   im.onload=()=>{(im.decode?im.decode():Promise.resolve()).catch(()=>{}).then(()=>{j.ok(im);done();});};im.onerror=()=>{fails[j.url]={n:(fails[j.url]?fails[j.url].n:0)+1,t:Date.now()};j.no(new Error(j.url));done();};im.src=j.url;}}
+
+/* картинка для видеокарты: распаковывается в стороне от основного потока, поэтому прокрутка не дёргается */
+FX.bitmap=(url,pri)=>{if(!window.createImageBitmap||!window.fetch)return fetchImg(url,pri);if(failed(url))return Promise.reject(new Error(url));
+  return new Promise((ok,no)=>{const job={url,ok,no,bmp:1};pri?queue.unshift(job):queue.push(job);pump();});};
+/* в видеокарту — не больше одной картинки за кадр */
+const slots=[];let slotOn=false;const nextSlot=()=>{const f=slots.shift();if(f)f();if(slots.length)requestAnimationFrame(nextSlot);else slotOn=false;};
+FX.slot=()=>new Promise(ok=>{slots.push(ok);if(!slotOn){slotOn=true;requestAnimationFrame(nextSlot);}});
 
 /* ---- указатель: мышь, палец (фонарик под пальцем) или наклон телефона ---- */
 const P={x:0,y:0,tx:0,ty:0,on:0};
@@ -109,7 +117,7 @@ window.Flight=function(root,shots,opt){
   setH();
   const per=()=>(rh-sh)/(IN+N-1+HOLD);measure();
   if(window.ResizeObserver){const ro=new ResizeObserver(measure);ro.observe(stage);ro.observe(root);ro.observe(document.body);}
-  let lightTo=0,lightFrom=0,lightK=1,cur=-1,alive=false,shown=0,first=true,vel=0,lt=0,lastMove=0,skip=0,pan=0,tor=0;
+  let lightTo=0,lightFrom=0,lightK=1,cur=-1,alive=false,shown=0,first=true,vel=0,sv=0,lt=0,lastMove=0,skip=0,warm=0,pan=0,tor=0;
   const api={root,shots,IN,HOLD,p:-IN,view:null,setLight(i){lightTo=i;kick();},toLite,
     goto(i,jump){measure();const r=root.getBoundingClientRect();scrollTo({top:scrollY+r.top+per()*(IN+i+(i?.12:.02)),behavior:jump||REDUCED?'instant':'smooth'});if(jump)first=true;}};
   const src=x=>x.lights?x.lights[lightFrom]:x.c;
@@ -129,8 +137,8 @@ window.Flight=function(root,shots,opt){
   function T(url){
     if(tex[url])return tex[url];const t=tex[url]={ok:false,id:gl.createTexture()};
     gl.bindTexture(gl.TEXTURE_2D,t.id);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([4,4,5,255]));
-    fetchImg(url,true).then(im=>{if(!gl||tex[url]!==t)return;gl.bindTexture(gl.TEXTURE_2D,t.id);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);gl.generateMipmap(gl.TEXTURE_2D);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);t.ok=true;kick();}).catch(()=>{delete tex[url];});
+    FX.bitmap(url,true).then(im=>FX.slot().then(()=>im)).then(im=>{if(!gl||tex[url]!==t)return;gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,t.id);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);im.close&&im.close();t.ok=true;kick();}).catch(()=>{delete tex[url];});
     return t;
   }
   const bind=(u,url)=>{const t=T(url);gl.activeTexture(gl.TEXTURE0+u);gl.bindTexture(gl.TEXTURE_2D,t.id);return t.ok;};
@@ -181,10 +189,12 @@ window.Flight=function(root,shots,opt){
     if(!forced&&lt&&gl&&!document.hidden&&!(COARSE&&idle)){if(t-lt>34)slow+=1.4;else slow=Math.max(0,slow-.5);if(slow>16){slow=0;if(q>.55)q*=.78;else if(++calmF>2)toLite();}}
     lt=t;
     const pp=per(),target=clamp((scrollY-rtop)/pp,0,IN+N-1+HOLD)-IN;
-    shown=first||REDUCED?target:shown+(target-shown)*(1-Math.exp(-dt/(COARSE?70:110)));first=false;if(Math.abs(target-shown)<.0004)shown=target;else kick();
+    // догоняем прокрутку пружиной: у неё нет скачка скорости на каждом щелчке колеса
+    if(first||REDUCED){shown=target;sv=0;}else{const w=(COARSE?24:10.5)*Math.min(dt,50)/1000,e=Math.exp(-w),x0=shown-target,a=sv*Math.min(dt,50)/1000+w*x0;shown=target+(x0+a)*e;sv=(sv-w*a/(Math.min(dt,50)/1000))*e;}
+    first=false;if(Math.abs(target-shown)<.0003&&Math.abs(sv)<.002){shown=target;sv=0;}else kick();
     vel+=(Math.min(1,Math.abs(target-shown)*1.6)-vel)*.2;
     const g=shown,i=clamp(Math.floor(g),0,N-1),u=opt.still?0:g-i,last=i===N-1;api.p=g;
-    const m=last||u<0?0:ss(.56,1,u),Ta=REDUCED?0:u*(u<0?.32:shots[i].T||.62),Tb=REDUCED?0:mix(-.42,0,ss(.5,1,u)*.6+clamp((u-.5)*2,0,1)*.4);
+    const m=last||u<0?0:ss(.56,1,u),Ta=REDUCED?0:u*(u<0&&!opt.flow?.32:shots[i].T||.62),Tb=REDUCED?0:mix(-.42,0,ss(.5,1,u)*.6+clamp((u-.5)*2,0,1)*.4);
     P.x+=(P.tx-P.x)*(1-Math.exp(-dt/260));P.y+=(P.ty-P.y)*(1-Math.exp(-dt/260));tor+=((COARSE?P.on:P.on)-tor)*.05;pan=isTall()?Math.sin(t*.00035):0;
     caps.forEach((c,k)=>{const d=g-k;let op,sc;if(d<0){op=ss(-.24,-.02,d);sc=mix(.8,1,ss(-.3,0,d));}else{const lim=k===N-1?9:1;op=1-ss(.36,.58,d/lim);sc=1+Math.pow(clamp(d/lim,0,1),2)*(COARSE?.8:1.5);}
       if(c._o===op&&op===0)return;c._o=op;c.style.opacity=op.toFixed(3);c.style.visibility=op<.01?'hidden':'visible';c.style.transform=REDUCED?'':'scale('+sc.toFixed(4)+')';
@@ -192,7 +202,7 @@ window.Flight=function(root,shots,opt){
     const near=Math.round(clamp(g+.12,0,N-1));if(near!==cur){cur=near;document.documentElement.style.setProperty('--amb',shots[near].l);opt.onshot&&opt.onshot(near);if(gl&&COARSE)evict(near);}
     opt.onframe&&opt.onframe(g,api,P.x,P.y,t);
     if(lightTo!==lightFrom&&lightK>=1){lightK=0;api._to=lightTo;}if(lightK<1){lightK=Math.min(1,lightK+dt/650);kick();if(lightK>=1)lightFrom=api._to;}
-    if(opt.solid&&g<opt.solid){if(g>-1.25&&gl){T(src(shots[0]));T(shots[0].d);if(g>-.7&&N>1){T(src(shots[1]));T(shots[1].d);}}else if(g>-1.25&&lite)liteImg(0);return;}
+    if(opt.solid&&g<opt.solid){if(warm===1&&gl&&tex[shots[0].d]&&tex[shots[0].d].ok&&tex[src(shots[0])].ok)warm=2;else return;}
     if(lite)return drawLite(g,i,u,m);if(!gl)return;
     size();const s=shots[i],n=shots[Math.min(N-1,i+1)],ga=geo(s),gb=geo(n),tall=asp()<.9,ef=tall?.09:.004;
     bind(0,src(s));bind(1,s.d);bind(2,src(n));bind(3,n.d);let k2=0;if(s.lights&&lightK<1&&bind(4,s.lights[api._to]))k2=ss(0,1,lightK);
@@ -203,24 +213,10 @@ window.Flight=function(root,shots,opt){
     gl.uniform4f(U.A,...ga.S);gl.uniform4f(U.B,...gb.S);gl.uniform4f(U.Ap,ga.O[0],ga.O[1],Ta,s.full?ef:(s.edge||.14));gl.uniform4f(U.Bp,gb.O[0],gb.O[1],Tb,n.full?ef:(n.edge||.14));
     gl.uniform3f(U.Al,...hex(s.l));gl.uniform3f(U.Bl,...hex(n.l));gl.drawArrays(gl.TRIANGLES,0,3);
   }
+  // первые две сцены и сам шейдер готовим заранее, пока человек смотрит на первый экран
+  api.warm=()=>{if(lite){liteImg(0);return;}if(warm||!gl)return;warm=1;for(let k=0;k<Math.min(2,N);k++){T(src(shots[k]));T(shots[k].d);}};api.geo=geo;
   if(!gl)toLite();
   return api;
-};
-
-/* Ролик из кадров: сначала редкая сетка, потом все; на слабых устройствах — каждый третий кадр. */
-window.Sequence=function(cv,o){
-  const c=cv.getContext('2d'),im=[],S={ready:0},step=FX.tier==='lite'?3:FX.tier==='mid'?2:1;let last=-1,lw=-1,dead=false;
-  const order=[o.n-1];for(let st=8;st>=step;st=Math.floor(st/2))for(let i=0;i<o.n;i+=st)if(!order.includes(i))order.push(i);
-  if(o.first)fetchImg(o.first,true).then(m=>{S.first=m;last=-1;}).catch(()=>{});
-  S.start=()=>{if(S.on||net.saveData)return;S.on=1;order.forEach(i=>fetchImg(o.url(i)).then(m=>{if(dead)return;im[i]=m;S.ready++;}).catch(()=>{}));};
-  S.stop=()=>{dead=true;im.length=0;};
-  const near=x=>{let b=-1,d=1e9;for(let i=0;i<o.n;i++)if(im[i]&&Math.abs(i-x)<d){d=Math.abs(i-x);b=i;}return b;};
-  S.draw=(t,dx,dy)=>{const d=Math.min(devicePixelRatio||1,1.5),w=Math.round(cv.clientWidth*d),h=Math.round(cv.clientHeight*d);if(!w)return;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;last=-1;}
-    const x=t*(o.n-1),key=x*40+dx*6+dy*11;if(Math.abs(key-last)<.08&&lw===S.ready)return;last=key;lw=S.ready;
-    const k=near(Math.round(x)),m=x<.6&&S.first?S.first:im[k]||S.first;if(!m)return;
-    const z=Math.max(w/m.naturalWidth,h/m.naturalHeight)*(1+.018*(1-t)),mw=m.naturalWidth*z,mh=m.naturalHeight*z,ax=o.ax==null?.5:o.ax+(.5-o.ax)*t;
-    c.drawImage(m,(w-mw)*ax+dx*w*.006*(1-t),(h-mh)*(o.ay==null?.5:o.ay+(.5-o.ay)*t)+dy*h*.006*(1-t),mw,mh);};
-  return S;
 };
 
 /* Свет мигнул, погас и зажёгся уже в другом месте */

@@ -7,12 +7,16 @@ const q=(n,o)=>Object.assign({c:'/assets/photo-'+n+'.webp',d:D+n+'.webp'},o),r=(
 const tallQ=matchMedia('(max-aspect-ratio:9/10)'),pad=i=>String(i).padStart(2,'0');
 
 /* ---- первый экран ---- */
-const PRE=1.75,pre=A.querySelector('.pre'),cv=A.querySelector('.seq'),flame=A.querySelector('.flame'),torch=A.querySelector('.torch'),poster=A.querySelector('.seq-poster'),hint=A.querySelector('.fl-hint');
-const mk=()=>tallQ.matches?Sequence(cv,{n:36,url:i=>'/assets/hero/m'+pad(i)+'.webp',first:'/assets/hero/first-m.webp'}):Sequence(cv,{n:54,ax:.62,url:i=>'/assets/hero/d'+pad(i)+'.webp',first:'/assets/hero/first.webp'});
-let seq=mk();tallQ.addEventListener&&tallQ.addEventListener('change',()=>{seq.stop();seq=mk();seq.start();});
+const PRE=1.9,pre=A.querySelector('.pre'),seqs=A.querySelector('.seq'),poster=A.querySelector('.seq-poster'),hint=A.querySelector('.fl-hint');
+let cv=seqs,seq;
+const mk=()=>{const tall=tallQ.matches,o={tall,ax:tall?.5:.62,n:tall?36:54,url:i=>'/assets/hero/'+(tall?'m':'d')+pad(i)+'.webp',first:'/assets/hero/first'+(tall?'-m':'')+'.webp',photo:'/assets/photo-exit-light.webp',join:.89,T:.7,z:.5,geo:()=>fa.geo(fa.shots[0]),onready:()=>fa.warm()};
+  // у каждой раскладки свой холст: из старого контекст уже не переделать
+  const c=cv.cloneNode();c.style.display='';cv.replaceWith(c);cv=c;let q=Folder(cv,o);
+  if(q.mode==='none'){const c3=cv.cloneNode();cv.replaceWith(c3);cv=c3;}
+  return q;};
 // остальные кадры грузим, когда страница уже показана
-const later=()=>setTimeout(()=>seq.start(),FX.COARSE?900:300);document.readyState==='complete'?later():addEventListener('load',later);
-let fa;const railA=flightRail(A,()=>fa,['Дредвуд','Практиканты','Мэри','Подвал','Кто болен','Один час','Начать']);
+const later=()=>setTimeout(()=>{seq.start();setTimeout(()=>fa.warm(),2500);},FX.COARSE?500:200);
+let fa,shownSeq=null;const railA=flightRail(A,()=>fa,['Дредвуд','Практиканты','Мэри','Подвал','Кто болен','Один час','Начать']);
 fa=Flight(A,[
  q('exit-light',{asp:1.779,full:1,over:1.015,fx:.612,fy:.42,ox:.11,oy:.081,hm:1.015,oym:.081,l:'#2f8fe0',T:.7}),
  q('doctors',{asp:.75,h:1.6,hm:.78,fillm:false,fx:.5,fy:.50,fym:.42,ox:.235,oy:-.02,oym:.17,l:'#e09a3a',edge:.17}),
@@ -21,16 +25,19 @@ fa=Flight(A,[
  q('corner-cry',{asp:1.779,h:1.25,hm:1.12,fx:.55,fy:.55,ox:-.18,oym:.14,l:'#8a4bff',edge:.12}),
  q('actor-grab',{asp:.75,h:1.66,hm:1.12,fx:.50,fy:.36,ox:.21,oy:.08,oym:.16,l:'#25b4ff',edge:.16}),
  q('under-light',{asp:.728,h:1.5,hm:1.14,fx:.5,fy:.42,ox:-.19,oy:.02,oym:.17,l:'#cfe3d2',edge:.16,T:.22})
-],{per:115,perTall:88,intro:PRE,solid:-.16,onshot:railA,onframe:(g,api,mx,my,t)=>{
-  let k=Math.min(1,Math.max(0,(g+PRE)/(PRE-.12)));const on=g<.02;
-  hint.style.opacity=k<.03?1:0;cv.style.display=on?'':'none';poster.style.visibility=on&&k<.02?'':'hidden';
-  const lit=on&&k<.4;flame.style.display=lit?'':'none';if(torch)torch.style.display=lit?'':'none';
-  const o=k<.03?1:Math.max(0,1-(k-.03)/.17);pre.style.opacity=o;pre.style.visibility=o<.01?'hidden':'visible';pre.style.pointerEvents=o>.6?'auto':'none';
+],{per:115,perTall:88,intro:PRE,solid:-.22,flow:true,onshot:railA,onframe:(g,api,mx,my,t)=>{
+  let k=Math.min(1,Math.max(0,(g+PRE)/PRE));const on=g<-.02;hint.style.opacity=k<.03?1:0;
+  const o=k<.03?1:Math.max(0,1-(k-.03)/.2);pre.style.opacity=o;pre.style.visibility=o<.01?'hidden':'visible';pre.style.pointerEvents=o>.6?'auto':'none';
   pre.style.transform=calm?'':'translateY('+(-k*90).toFixed(1)+'px) scale('+(1+k*.3).toFixed(3)+')';
-  if(!on)return;if(k>0)seq.start();if(calm)k=k<.55?0:1;
-  seq.draw(k,-mx,my);cv.style.opacity=g<-.14?1:Math.max(0,-g/.14);
-  if(lit){flame.style.opacity=calm?.5:((1-k*2.5)*(.55+.18*Math.sin(t*.011)+.14*Math.sin(t*.0237)+.08*Math.sin(t*.041))).toFixed(3);if(torch){torch.style.setProperty('--x',(mx*50+50)+'%');torch.style.setProperty('--y',(50-my*50)+'%');torch.style.opacity=Math.max(0,1-k*4);}}
+  if(on!==shownSeq){shownSeq=on;cv.style.visibility=on?'':'hidden';}
+  if(!on){poster.style.visibility='hidden';return;}if(k>0)seq.start();if(calm)k=k<.55?0:1;
+  const ok=seq.draw(k,mx,my,t,calm?-0:g);poster.style.visibility=ok?'hidden':'';if(!ok)poster.style.opacity=1-Math.min(1,k*1.2);
+  // последняя пятая экрана: сцена с дверью проступает на том же месте и на той же скорости
+  const a=Math.min(1,Math.max(0,(g+.21)/.17)),f=1-a*a*(3-2*a);if(cv._o!==f){cv._o=f;cv.style.opacity=f.toFixed(3);}
 }});
+
+seq=mk();tallQ.addEventListener&&tallQ.addEventListener('change',()=>{seq.stop();seq=mk();seq.start();});
+document.readyState==='complete'?later():addEventListener('load',later);
 
 /* ---- комната ---- */
 let fb;const railB=flightRail(B,()=>fb,['Комната','ТВ и приставки','Сцена','Проектор','Стол']);
