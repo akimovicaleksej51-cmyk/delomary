@@ -34,7 +34,7 @@ fa=Flight(A,[
 
 /* ---- комната ---- */
 let fb;const railB=flightRail(B,()=>fb,['Комната','ТВ и приставки','Сцена','Проектор','Стол']);
-const hots=[...B.querySelectorAll('.hot')],K=B.querySelector('.key'),kp=K.querySelectorAll('path'),kt=K.querySelector('p');
+const hots=[...B.querySelectorAll('.spot')],K=B.querySelector('.key'),kp=K.querySelectorAll('path'),kt=K.querySelector('p');
 function keyhole(g){if(g>=-.02){if(!K.hidden)K.hidden=true;return;}K.hidden=false;
   const t=Math.min(1,Math.max(0,(g+1.05)/1)),s=(tallQ.matches?.8:.95)*Math.exp(t*t*4.4),n=v=>(v*s).toFixed(1);
   const d='M'+n(-34)+' '+n(20)+'A'+n(74)+' '+n(74)+' 0 1 1 '+n(34)+' '+n(20)+'L'+n(62)+' '+n(150)+'L'+n(-62)+' '+n(150)+'Z';
