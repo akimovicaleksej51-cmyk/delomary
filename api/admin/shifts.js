@@ -167,6 +167,29 @@ function isoDate(d) {
   return `${y}-${m}-${day}`;
 }
 
+// 01.01.2027: РАЗОВО, по просьбе владельца — убрать Матвея из списка
+// сотрудников. Срабатывает один раз (ключ ниже — и отметка, и копия записи на
+// случай возврата); если подходящих людей не ровно один — ничего не трогаем.
+// Смены и история игр не меняются. После срабатывания блок можно удалить.
+const REMOVED_KEY = 'removedActor:matvey-20270101';
+async function removeMatveyOnce(actors, actorsRaw) {
+  try {
+    const found = Object.keys(actors).filter((u) => /^(матвей|матвій|matve[iy]|matvej)(\s|$)/i.test(String(actors[u].name || actors[u].displayName).trim()));
+    if (found.length !== 1) return;
+    const u = found[0];
+    const copy = JSON.stringify({ username: u, name: actors[u].name, record: actorsRaw[u] || null, removedAt: Date.now() });
+    if ((await kv('set', REMOVED_KEY, copy, 'NX')) !== 'OK') {
+      // уже убирали: скрыть только при одновременной загрузке двух окон,
+      // а если человека позже добавят снова — он останется
+      const prev = JSON.parse((await kv('get', REMOVED_KEY)) || 'null');
+      if (prev && prev.username === u && Date.now() - prev.removedAt < 30000) delete actors[u];
+      return;
+    }
+    await Promise.all([kv('hdel', 'actors', u), kv('hdel', 'actorNames', u)]);
+    delete actors[u];
+  } catch (err) { console.error('removeMatveyOnce failed:', err); }
+}
+
 async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
 
@@ -216,6 +239,8 @@ async function handler(req, res) {
     Object.entries(names).forEach(([username, name]) => {
       if (!actors[username]) actors[username] = { displayName: name, name, tgName: '', registered: false };
     });
+
+    await removeMatveyOnce(actors, actorsRaw);
 
     return res.status(200).json({ shifts: shiftsByDate, roomShifts: roomShiftsByDate, actors });
   }
