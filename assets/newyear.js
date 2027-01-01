@@ -55,6 +55,8 @@
     '.ny-drift svg{display:block; width:100%; height:100%;}',
     '@media (max-width:760px){.ny-drift{height:38px;}}',
     /* поздравление */
+    '.lr-foot .ny-greet{margin:0; background:rgba(8,8,10,.6);}',
+    '@media (max-width:860px),(max-aspect-ratio:9/10){.lr-foot .ny-greet{position:absolute; bottom:calc(100% + 10px); left:50%; transform:translateX(-50%); white-space:nowrap;}}',
     '.ny-greet{display:inline-flex; align-items:center; gap:10px; margin:0 0 14px; padding:7px 14px 7px 10px; border-radius:999px;',
     '  background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.16); color:#f3efe6; font-weight:700; font-size:13.5px; letter-spacing:.02em;',
     '  backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);}',
@@ -284,7 +286,7 @@
     });
     var hero = document.querySelector('.hero');
     addDrift(hero);
-    var anchor = document.querySelector('.pre .case-tag') || document.querySelector('.hero .case-tag') || document.querySelector('.hero .kicker') || document.querySelector('.hero h1');
+    var anchor = document.querySelector('.pre .case-tag') || document.querySelector('.hero .case-tag') || document.querySelector('.hero .kicker') || document.querySelector('.hero h1') || document.querySelector('.room-fx .lr-foot .facts');
     addGreeting(anchor);
     startSnow();
   }
